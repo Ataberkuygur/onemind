@@ -1,0 +1,88 @@
+"""Conversations exported from ChatGPT or Claude, one note each. They are history: found only when history is asked for."""
+from __future__ import annotations
+
+import datetime as dt
+import json
+import re
+import zipfile
+from pathlib import Path
+
+import yaml
+
+from .notes import Notes
+from .store import Home, digest, inside, markdown, write
+
+
+def _time(value) -> dt.datetime:
+    if isinstance(value, (int, float)):
+        return dt.datetime.fromtimestamp(value, dt.timezone.utc)
+    return dt.datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+
+
+def _chatgpt(item: dict) -> list[tuple[str, str]]:
+    """The branch the user ended on; edited and regenerated messages beside it are left out."""
+    nodes, at, turns, seen = item["mapping"], item.get("current_node"), [], set()
+    while at in nodes and at not in seen:
+        seen.add(at)
+        message = nodes[at].get("message") or {}
+        role = (message.get("author") or {}).get("role")
+        text = "\n".join(p for p in (message.get("content") or {}).get("parts") or [] if isinstance(p, str)).strip()
+        if role in {"user", "assistant"} and text:
+            turns.append(("User" if role == "user" else "ChatGPT", text))
+        at = nodes[at].get("parent")
+    return turns[::-1]
+
+
+def _claude(item: dict) -> list[tuple[str, str]]:
+    def text(message):
+        blocks = [b.get("text") or "" for b in message.get("content") or [] if isinstance(b, dict) and b.get("type") == "text"]
+        return ("\n".join(blocks) or message.get("text") or "").strip()
+    return [("User" if m.get("sender") == "human" else "Claude", text(m)) for m in item["chat_messages"] if text(m)]
+
+
+def _load(path: Path) -> list:
+    if zipfile.is_zipfile(path):
+        with zipfile.ZipFile(path) as archive:
+            names = [n for n in archive.namelist() if re.fullmatch(r"(.*/)?conversations(-\d+)?\.json", n)]
+            if not names:
+                raise ValueError("There is no conversations.json in this archive")
+            return [item for name in sorted(names) for item in json.loads(archive.read(name))]
+    return json.loads(path.read_text("utf-8"))
+
+
+def run(home: Home, path: Path) -> str:
+    items, new, known, grown, failed = _load(path), 0, 0, 0, 0
+    if not isinstance(items, list):
+        raise ValueError("This is not an export of conversations from ChatGPT or Claude")
+    home.create()
+    notes = Notes(home).all().values()
+    if len(notes) < len(list(markdown(home.notes, strict=True))):  # it may be a conversation that was made private
+        raise ValueError("Some notes cannot be read, so it is unknown which conversations are there already; nothing was imported")
+    # From the text, not the settings: also where the user moved it, or wrote something above it.
+    there = {id.decode(): note.raw.replace(b"\r\n", b"\n") for note in notes for id in re.findall(rb"(?m)^conversation: *'?(\w+)", note.raw)}
+    for item in items:
+        try:
+            service, turns = ("ChatGPT", _chatgpt(item)) if "mapping" in item else ("Claude", _claude(item))
+            when = _time(item.get("create_time") or item.get("created_at"))
+            title = " ".join(str(item.get("title") or item.get("name") or "Conversation").split())
+            id = re.sub(r"\W", "", str(item.get("conversation_id") or item.get("id") or item.get("uuid")))
+        except (KeyError, TypeError, ValueError, AttributeError):
+            failed += 1
+            continue
+        if not turns:
+            continue
+        stem = " ".join(re.sub(r"[^\w\s-]", " ", title).split())[:60].strip()
+        id = id if id != "None" else digest(json.dumps(item, sort_keys=True).encode(errors="replace"))
+        file = inside(home.notes, home.notes / "imported" / service / f"{when:%Y-%m-%d} {stem} {id[:12]}.md")
+        if id in there or file.exists():
+            known += 1
+            grown += turns[-1][1].encode(errors="replace") not in there.get(id, b"")
+            continue
+        meta = {"title": title, "created": f"{when:%Y-%m-%d}", "status": "historical", "source": f"{service} export", "conversation": id}
+        body = "\n\n".join(f"## {who}\n\n{text}" for who, text in turns)
+        write(file, f"---\n{yaml.safe_dump(meta, allow_unicode=True, sort_keys=False)}---\n{body}\n".encode(errors="replace"), new=True)
+        there[id] = body.encode(errors="replace")
+        new += 1
+    return (f"{new} conversations saved in {home.notes / 'imported'}, {known} were there already, {failed} could not be read.\n"
+            + (f"{grown} of those that were there have changed since; their notes were left as they are. Delete such a note to get it anew.\n" if grown else "") +
+            "The AI sees them when it searches with history. Move private ones into a folder called private.")

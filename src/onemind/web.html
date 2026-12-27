@@ -1,0 +1,260 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>OneMind</title><meta name="viewport" content="width=device-width">
+<style>
+@font-face{font-family:Geist;src:url(geist.woff);font-weight:100 900}
+@property --h{syntax:"<number>";inherits:true;initial-value:250}@property --c{syntax:"<number>";inherits:true;initial-value:.02}
+:root{color-scheme:dark;--h:250;--c:.02;--ink:#f5f5f7;--soft:#a1a1a8;--faint:#8b8b93;--raise:rgb(255 255 255/.065);--lift:rgb(255 255 255/.12);--amber:oklch(.82 .13 75);--ease:cubic-bezier(.2,.8,.2,1);transition:--h .9s var(--ease),--c .9s var(--ease)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#000;color:var(--ink);font:15px/1.5 Geist,system-ui,sans-serif;font-feature-settings:"calt","kern";-webkit-font-smoothing:antialiased;display:grid;grid-template-columns:272px minmax(0,1fr);height:100dvh;overflow:hidden}
+/* One lamp behind the glass: white at home, in its own colour for every project. */
+body::before{content:"";position:fixed;left:-26vmax;top:-30vmax;width:66vmax;height:66vmax;border-radius:50%;pointer-events:none;background:radial-gradient(closest-side,oklch(.62 var(--c) var(--h)/.62),oklch(.5 var(--c) var(--h)/.24) 48%,transparent)}
+input,button,textarea{font:inherit;color:inherit;border:0;border-radius:10px;background:var(--raise);min-height:40px;padding:8px 14px}
+input::placeholder,textarea::placeholder{color:var(--soft)}input[readonly]{color:var(--soft)}
+button{cursor:pointer;font-weight:500;transition:background .18s,color .18s,transform .18s var(--ease)}button:hover{background:var(--lift)}button:active{transform:scale(.97)}
+.main{background:var(--ink);color:#000}.main:hover{background:#fff}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+svg.i{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;vertical-align:-2px}
+nav{position:relative;display:flex;flex-direction:column;gap:20px;margin:12px 0 12px 12px;padding:20px 10px 12px;border-radius:18px;background:rgb(255 255 255/.045);backdrop-filter:blur(40px) saturate(170%);box-shadow:inset 0 1px 0 rgb(255 255 255/.09);overflow:hidden}
+nav>svg{height:26px;width:auto;align-self:flex-start;margin:0 10px;fill:var(--ink);overflow:visible}
+.find{position:relative}.find input{width:100%;padding-right:44px}.find kbd{position:absolute;right:12px;top:10px;font:12px/20px Geist;color:var(--faint)}
+input[type=search]::-webkit-search-cancel-button{display:none}
+nav ul{list-style:none;margin:0;padding:0}
+nav li button{display:flex;align-items:center;gap:10px;width:100%;min-height:34px;padding:6px 10px;border-radius:8px;background:none;text-align:left;font-weight:400;color:var(--soft)}
+nav li button:hover{background:var(--raise);color:var(--ink)}nav li button[aria-current]{background:var(--lift);color:var(--ink)}
+nav li span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}nav li small{font-size:12.5px;color:var(--faint);font-variant-numeric:tabular-nums}
+#projects{flex:1;overflow-y:auto;scrollbar-width:none;margin:0;mask:linear-gradient(#000 calc(100% - 28px),transparent)}#projects ul{padding-bottom:28px}
+#projects h2{position:static}#state{margin:0;padding:2px 10px;font-size:13px;color:var(--soft)}#state:empty{display:none}
+nav h2,h2{font-size:13px;font-weight:500;color:var(--faint);margin:0 0 6px;padding:0 10px}
+main{position:relative;overflow-y:auto;padding:52px clamp(20px,5vw,76px) 96px;scrollbar-width:thin;scrollbar-color:var(--lift) transparent}
+main>*{max-width:900px}
+h1{font-size:clamp(34px,4.6vw,56px);line-height:1.04;letter-spacing:-.045em;font-weight:500;margin:0;overflow-wrap:anywhere;text-wrap:balance}
+.sub{color:var(--soft);margin:10px 0 0}.tools{display:flex;flex-wrap:wrap;gap:8px;margin:24px 0 0}
+main h2{padding:0;margin:52px 0 8px;font-size:15px;color:var(--ink)}main h2 small{font-size:15px;color:var(--faint);font-weight:400;margin-left:8px}
+.fact{display:grid;grid-template-columns:172px minmax(0,1fr);gap:4px 28px;padding:18px 20px;margin:0 -20px;border-radius:14px;transition:background .2s}
+.fact:hover,.fact:focus-within{background:rgb(255 255 255/.045)}
+.fact p{margin:0}.what{color:var(--soft);padding-top:3px;overflow-wrap:anywhere}.what button{all:unset;cursor:pointer;display:block;color:var(--ink);font-weight:500}.what button:hover{text-decoration:underline;text-underline-offset:3px}.what button:focus-visible{outline:2px solid var(--ink)}
+.value{overflow-wrap:anywhere;line-height:1.55;font-size:15.5px}.value.mid{font-size:19px;line-height:1.42;letter-spacing:-.012em}.value.big{font-size:30px;line-height:1.16;letter-spacing:-.032em;font-weight:500}
+.value s{color:var(--faint);font-weight:400;margin-right:.45em;text-decoration-thickness:1px}
+.clamp{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
+.more{all:unset;cursor:pointer;font-size:13.5px;color:var(--soft)}.more:hover,.more:focus-visible{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+/* A guess is out of focus until you confirm it. */
+.guess .value span{opacity:.66;filter:blur(.7px);transition:filter .35s var(--ease),opacity .35s}.guess:hover .value span,.guess:focus-within .value span{opacity:1;filter:none}
+.src{font-size:13.5px;color:var(--faint);margin-top:6px!important;overflow-wrap:anywhere}.src b{font-weight:500;color:var(--soft)}
+.src i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;background:var(--ink)}.src i.seen{background:none;box-shadow:inset 0 0 0 1.5px var(--soft)}.src i.guessed{background:none;border:1.5px dotted var(--soft)}
+.warn{font-size:13.5px;color:var(--amber);margin-top:6px!important}
+.act{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.act button{min-height:32px;padding:4px 12px;font-size:13.5px;border-radius:8px}
+@media(hover:hover){.fact{position:relative}.fact .act.quiet{position:absolute;right:14px;top:14px;margin:0;opacity:0;transition:opacity .18s}.fact .act.quiet button{background:#242427}.fact .act.quiet button:hover{background:#38383c}.fact:hover .act.quiet,.fact:focus-within .act.quiet{opacity:1}}
+.edit{display:grid;gap:14px;padding:22px;margin:20px 0 0;border-radius:14px;background:var(--raise)}.edit label{display:grid;gap:6px;font-size:13.5px;color:var(--soft)}.edit input,.edit textarea{font-size:15px;color:var(--ink)}.edit label.check{display:flex;align-items:center;gap:10px}.check input{min-height:0;width:17px;height:17px;accent-color:var(--ink)}
+.keep{position:relative;margin-top:28px}.keep textarea{display:block;width:100%;height:104px;padding:16px 108px 16px 18px;resize:vertical;border-radius:14px}.keep button{position:absolute;right:10px;top:10px}
+.rows{list-style:none;margin:0 -20px;padding:0}.rows li{display:flex;align-items:baseline;gap:16px;padding:0 20px;border-radius:10px}.rows li:hover{background:rgb(255 255 255/.045)}
+.rows a{flex:1;padding:10px 0;overflow-wrap:anywhere}.rows small{color:var(--faint);font-size:13.5px;white-space:nowrap}.rows button{min-height:30px;padding:3px 11px;font-size:13.5px}
+a{color:inherit;cursor:pointer;text-decoration:none}a:hover{text-decoration:underline;text-underline-offset:3px}article a{text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--faint)}
+article{white-space:pre-wrap;overflow-wrap:anywhere;max-width:70ch;font-size:16.5px;line-height:1.62;margin-top:28px;color:#dcdce0}article h3{margin:26px 0 0;font-size:20px;line-height:1.3;letter-spacing:-.018em;font-weight:600;color:var(--ink)}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;background:var(--raise);border-radius:14px;padding:22px;margin:20px 0 0}
+.empty{color:var(--soft);max-width:56ch;margin:28px 0 0}#say{position:fixed;left:50%;bottom:26px;translate:-50%;z-index:2;margin:0;padding:11px 18px;border-radius:12px;background:var(--ink);color:#000;font-weight:500;max-width:min(560px,90vw)}#say:empty{display:none}
+@keyframes in{from{opacity:0;transform:translateY(10px)}}
+.new>*{animation:in .5s var(--ease) backwards}.new>:nth-child(2){animation-delay:.03s}.new>:nth-child(3){animation-delay:.06s}.new>:nth-child(4){animation-delay:.09s}.new>:nth-child(n+5){animation-delay:.12s}
+h1:focus{outline:none}
+@media(prefers-reduced-motion:reduce){*,::before{animation:none!important;transition:none!important}}
+@media(prefers-contrast:more){.guess .value span{filter:none;opacity:1}:root{--soft:#d2d2d7;--faint:#c0c0c6}}
+@media(max-width:820px){body{display:block;height:auto;overflow:auto}nav{margin:8px;padding:16px 8px 8px;gap:12px}nav ul{display:flex;overflow-x:auto;scrollbar-width:none}nav li{flex:none}nav li button{min-height:44px}nav li span{max-width:46vw}#projects{mask:none;flex:none;overflow:visible}#projects ul{padding:0}#projects h2,.find kbd{display:none}
+main{overflow:visible;padding-top:26px}.fact{grid-template-columns:minmax(0,1fr)}.act button,.rows button{min-height:44px}.value.big{font-size:26px}}
+</style>
+<nav><svg viewBox="0 0 401 82" role="img" aria-label="OneMind"><path d="M5 46.7Q5 28.5 13.9 19Q22.7 9.6 36.6 9.6Q50.5 9.6 58.8 17.8Q67 26 67 44Q67 62 58.2 71.2Q49.4 80.4 34.7 80.4Q22 80.4 13.9 73.1Q9.7 69.3 7.4 62.5Q5 55.8 5 46.7ZM36.3 10.6Q26.2 10.6 19.8 19.6Q13.3 28.6 13.3 46Q13.3 63.4 19.4 71.4Q25.5 79.4 35.7 79.4Q45.8 79.4 52.2 70.3Q58.7 61.3 58.7 44Q58.7 26.8 52.6 18.7Q46.4 10.6 36.3 10.6ZM119 80Q114.9 80 112.8 78.2Q110.6 76.4 110.5 74.6L110.4 72.9V41.5Q110.4 33.6 106.3 31.4Q104.2 30.4 101.1 30.4Q94.7 30.4 89.6 35.5Q84.5 40.5 84.5 44.5V80H77.5V30H84.5V41.4Q86.2 37.1 90.8 33.3Q95.4 29.6 100.9 29.6Q106.4 29.6 109.9 30.6Q113.3 31.7 114.9 33.6Q117.4 36.7 117.4 41.6V72.9Q117.4 75.8 118.6 77.3Q119.7 78.9 120.9 79L122 79.2H125.1V80ZM138.4 55.6Q138.4 68 142.8 73.8Q147.1 79.6 154.2 79.6Q164.2 79.6 172 76.6L172.3 77.3Q164.3 80.4 154.2 80.4Q144.2 80.4 137.9 74.4Q131.6 68.4 131.6 55.9Q131.6 43.4 138.2 36.5Q144.8 29.6 155 29.6Q163.2 29.6 168.8 34.5Q174.4 39.4 174.4 49Q174.4 49.5 174.4 50H138.7Q138.4 52.7 138.4 55.6ZM138.8 49.2H167.6Q167.5 39.6 163.9 35Q160.3 30.4 154.6 30.4Q148.9 30.4 144.4 35.4Q140 40.4 138.8 49.2ZM186.8 80H185.5L194.2 10H197.5L218.5 74.7L239.4 10H242.7L251.4 80H243.1L236.2 24L218.1 80H211.8L193.5 24.7ZM274.1 80Q270 80 267.9 78.2Q265.7 76.4 265.6 74.6L265.5 72.9V30H272.5V72.9Q272.5 75.8 273.6 77.3Q274.8 78.9 275.9 79L277.1 79.2H280.2V80ZM266.1 18.8Q264.9 17.6 264.9 15.8Q264.9 14 266.1 12.8Q267.3 11.5 269.1 11.5Q270.9 11.5 272.1 12.8Q273.4 14 273.4 15.8Q273.4 17.6 272.1 18.8Q270.9 20 269.1 20Q267.3 20 266.1 18.8ZM331.2 80Q327.1 80 325 78.2Q322.8 76.4 322.7 74.6L322.6 72.9V41.5Q322.6 33.6 318.5 31.4Q316.4 30.4 313.3 30.4Q306.9 30.4 301.8 35.5Q296.7 40.5 296.7 44.5V80H289.7V30H296.7V41.4Q298.4 37.1 303 33.3Q307.6 29.6 313.1 29.6Q318.6 29.6 322 30.6Q325.5 31.7 327.1 33.6Q329.6 36.7 329.6 41.6V72.9Q329.6 75.8 330.8 77.3Q331.9 78.9 333.1 79L334.2 79.2H337.3V80ZM343.8 56.8Q343.8 43.8 350.1 36.7Q356.4 29.6 369 29.6Q374.9 29.6 380.9 32.6V5.1H387.9V72.9Q387.9 75.8 389.1 77.3Q390.2 78.9 391.4 79L392.5 79.2H395.6V80H389.5Q385.4 80 383.2 78.2Q381.1 76.4 381 74.6L380.9 72.9V71.3Q379 74.8 374.6 77.5Q370.2 80.2 364.2 80.2Q343.8 79.7 343.8 56.8ZM364.3 79.4Q371 79.4 375.8 75.8Q380.6 72.2 380.9 68.7V33.5Q373.8 30.4 368.7 30.4Q359.8 30.4 355.3 37.3Q350.8 44.3 350.8 56.8Q350.8 79.4 364.3 79.4Z"/></svg>
+<label class="find"><input id="q" type="search" autocomplete="off"><kbd id="key"></kbd></label>
+<ul id="views"></ul><div id="projects"></div><p id="state"></p></nav>
+<main id="stage"></main><p id="say" role="status"></p>
+<script>
+{
+const TR = navigator.language.startsWith("tr"), t = (en, tr) => TR ? tr : en;
+const KIND = {user: t("you said it", "sen söyledin"), decision: t("you decided it", "sen karar verdin"), observation: t("seen in a source", "kaynakta görüldü"),
+  inference: t("the AI's guess", "yapay zekânın tahmini"), proposal: t("the AI's proposal", "yapay zekânın önerisi"), legacy: t("from imported notes", "içe aktarılan nottan")};
+const REL = {related: "ilgili", part_of: "parçası", has_part: "içinde", depends_on: "buna bağlı", needed_by: "buna gerekli", supersedes: "yerine geçti", superseded_by: "yerini aldı", contradicts: "çelişiyor", caused_by: "nedeni", led_to: "sonucu"};
+const WARN = [[/^overdue since (.*)/, d => t(`overdue since ${day(d)}`, `süresi geçti: ${day(d)}`)], [/^open for (\d+) days/, n => t(`no news for ${n} days`, `${n} gündür haber yok`)],
+  [/newer, weaker/, () => t("a newer but weaker source says something else, see below", "daha zayıf bir kaynak sonradan farklı bir şey söyledi, aşağıda")],
+  [/not in what/, () => t("these words were not found in what you typed", "bu sözler senin yazdıklarında bulunamadı")],
+  [/^it replaced '(.*)', which/, v => t(`it replaced “${v}”, which you are known to have said; nobody could check this one`, `senin söylediğin bilinen “${v}” yerine geçti, ama bu doğrulanamadı`)],
+  [/^superseded by (.*)/, n => t(`replaced by ${n}`, `yerini ${n} aldı`)], [/^archived$/, () => t("archived", "arşivlendi")],
+  [/^No note called/, () => t("This note is private and locked, or it is gone.", "Bu not özel ve kilitli, ya da artık yok.")],
+  [/changed meanwhile/, () => t("This changed meanwhile, so nothing was saved. Copy your text, cancel, and look again.", "Bu arada başka yerde değişti, kaydedilmedi. Yazını kopyala, vazgeç ve yeniden bak.")],
+  [/other privacy setting/, () => t("The same fact also stands here with the other privacy setting; that one is unchanged", "Aynı bilginin öteki hali (özel ya da herkese açık) de duruyor, o değişmedi")],
+  [/longer than 1 MB/, () => t("Too long to save (limit 1 MB).", "Kaydetmek için çok uzun (sınır 1 MB).")],
+  [/weaker source/, () => t("newer than the current value, but nobody confirmed it", "şu anki değerden yeni, ama onaylanmadı")]];
+const warning = w => { for (const [sign, say] of WARN) { const m = w.match(sign); if (m) return say(m[1]); } return w; };
+// Out of the address at once: it would stay in the history and in every link.
+if (location.hash.length > 1) { sessionStorage.onemind = location.hash.slice(1); history.replaceState(null, "", "/"); }
+const secret = sessionStorage.onemind || "", $ = id => document.getElementById(id), stage = $("stage");
+const ICON = {lock: "M4 7V5a3 3 0 0 1 6 0v2M3 7h8v5.5H3z", plus: "M7 2v10M2 7h10", copy: "M5 5h7v7H5zM9 5V2H2v7h3", back: "M8.5 2.5 4 7l4.5 4.5"};
+let data, held, draft = "", turn = 0, view = {name: "today"}, period = 7;
+// Everything stored enters the page as text, never as markup.
+const el = (tag, props = {}, ...children) => { const n = Object.assign(document.createElement(tag), props); n.append(...children.filter(c => c != null && c !== "")); return n; };
+const icon = name => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), p = document.createElementNS(s.namespaceURI, "path"); s.setAttribute("class", "i"); s.setAttribute("viewBox", "0 0 14 14"); s.setAttribute("aria-hidden", "true"); p.setAttribute("d", ICON[name]); s.append(p); return s; };
+const locked = () => el("span", {role: "img", ariaLabel: t("private", "özel"), title: t("private", "özel")}, icon("lock"));
+const api = async (path, body) => {
+  const r = await fetch(path, {method: body ? "POST" : "GET", headers: {"X-Key": secret, "Content-Type": "application/json"}, body: body && JSON.stringify(body)});
+  const out = await r.json();
+  if (!r.ok) throw Error(out.error || t("Open the address that `onemind web` printed.", "`onemind web` komutunun yazdığı adresi aç."));
+  return out;
+};
+const day = d => new Date(d + "T12:00").toLocaleDateString(TR ? "tr" : navigator.language, {day: "numeric", month: "short", ...(d.slice(0, 4) === data.today.slice(0, 4) ? {} : {year: "numeric"})});
+let quiet;
+const say = (text, stay) => { clearTimeout(quiet); $("say").textContent = text; if (text && !stay) quiet = setTimeout(() => $("say").textContent = "", 6000); };
+const guard = f => async (...a) => { say(""); try { return await f(...a); } catch (e) { say(warning(e.message)); } };
+const button = (label, f, className = "", sign) => el("button", {type: "button", className, onclick: guard(f)}, sign && icon(sign), sign && " ", label);
+const hue = name => { let h = 7; for (const c of name.toLocaleLowerCase()) h = (h * 31 + c.codePointAt()) % 9973; return h % 12 * 30; };
+const words = key => key.replaceAll("_", " "), live = f => f.status === "current", closed = f => live(f) && ["done", "cancelled"].includes(f.task), guess = f => ["inference", "proposal"].includes(f.kind || f.said_by) || f.heard === false, doubt = f => !live(f) || f.warning || guess(f);
+// What is not confirmed follows what it wants to replace.
+const paired = rows => { const same = (a, b) => a.group === b.group && a.slot === b.slot; return [...new Set(rows.flatMap(f => { const all = rows.filter(o => same(o, f)); return [...all.filter(live), ...all]; }))]; };
+// Typing is never thrown away by something else: one form at a time, and it waits.
+const busy = any => { const form = stage.querySelector("form.edit"), open = form && (any || [...form.elements].some(i => i.name && i.value !== i.dataset.was)); if (open) { form.elements.value.focus(); say(t("Save or cancel this one first", "Önce bunu kaydet ya da vazgeç")); } return !!open; };
+const save = async (f, change = {}, form) => { if (!form && busy()) return; let wrong, saved; try { saved = await api("/api/fact", {subject: f.subject, key: f.key, value: f.value, task: f.task, due: f.due, private: f.private, id: f.id, ...change}); } catch (e) { wrong = warning(e.message); } if (!wrong || f.id && !stage.querySelector("form.edit")) await load(); say(wrong || [t("Saved", "Kaydedildi"), saved.note && warning(saved.note)].filter(Boolean).join(". ")); };
+// One form for a new fact and for a correction; the old value stays as history either way.
+const factForm = (f, close) => {
+  const field = (name, label, type = "text") => el("label", {}, label, name === "value" ? el("textarea", {name, value: f[name] || "", required: true, rows: (f[name] || "").length > 90 ? 5 : 1}) : el("input", {name, type, value: f[name] || "", required: name !== "due", readOnly: !!f.id && ["subject", "key"].includes(name)}));
+  const secretBox = el("input", {type: "checkbox", name: "private", checked: !!f.private, disabled: !!f.id});
+  const form = el("form", {className: "edit"}, field("subject", t("About (project, person, thing)", "Ne hakkında (proje, kişi, eşya)")), field("key", t("What (price, date, colour…)", "Nesi (fiyat, tarih, renk…)")),
+    field("value", t("Value", "Değer")), field("due", t("To do until (leave empty if it is not a task)", "Son gün (yapılacak iş değilse boş bırak)"), "date"),
+    f.id ? "" : el("label", {className: "check"}, secretBox, t("Private: the AI never sees it while locked", "Özel: kilitliyken yapay zekâ görmez")),
+    el("div", {className: "act"}, el("button", {className: "main", textContent: t("Save", "Kaydet")}), button(t("Cancel", "Vazgeç"), async () => close())));
+  form.onsubmit = e => { e.preventDefault(); const v = Object.fromEntries(new FormData(form)); guard(save)({...f, ...v, private: secretBox.checked, due: v.due || undefined, task: v.due ? (["open", "waiting"].includes(f.task) ? f.task : "open") : f.task && !f.due ? f.task : undefined}, {}, form); };
+  form.secret = secretBox; form.about = f.subject; for (const i of form.elements) i.dataset.was = i.value;
+  return form;
+};
+const addButton = subject => { const b = button(t("Add a fact", "Bilgi ekle"), async () => { if (busy(true)) return; const known = data.facts.filter(f => f.subject === subject), form = factForm({subject, private: known.length > 0 && known.every(f => f.private)}, guard(async () => { if (!b.isConnected) return load(); form.remove(); b.focus(); })); b.parentNode.after(form); form.elements[subject ? "key" : "subject"].focus(); }, "", "plus"); return b; };
+const factCard = (f, named = true) => {
+  const kind = f.kind || f.said_by, open = ["open", "waiting"].includes(f.task), size = f.value.length < 48 ? " big" : f.value.length < 150 ? " mid" : "";
+  const text = el("p", {className: "value" + size}, ...(f.before || []).slice().reverse().filter(b => b.value.length < 48).slice(-3).map(b => el("s", {textContent: b.value, title: day(b.since)})), el("span", {textContent: f.value}));
+  const long = f.value.length > 420, body = el("div", {}, text), cut = (node, line) => { node.classList.add("clamp"); node.style.webkitLineClamp = line; };
+  if (long) { cut(text, 4); body.append(el("button", {type: "button", className: "more", textContent: t("Show all", "Tamamını göster"), onclick: e => { text.classList.remove("clamp"); e.target.remove(); }})); }
+  const from = el("p", {className: "src", title: f.source}, el("i", {className: {observation: "seen", inference: "guessed", proposal: "guessed"}[kind] || ""}), el("b", {textContent: f.heard === false ? t("the AI says it was you", "yapay zekâ senin dediğini söylüyor") : KIND[kind], title: f.heard ? t("These words were found in what you typed", "Bu sözler senin yazdığın mesajda bulundu") : ""}), f.heard ? " ✓" : "",
+    ` · ${day(f.effective_at)}` + (f.due ? ` · ${t("due", "son gün")} ${day(f.due)}` : "") + ` · ${f.source.length > 130 ? f.source.slice(0, 130) + "…" : f.source}`);
+  body.append(from, f.warning ? el("p", {className: "warn", textContent: warning(f.warning)}) : "");
+  const card = el("div", {className: "fact" + (guess(f) ? " guess" : "")},
+    el("p", {className: "what"}, named ? el("button", {type: "button", textContent: f.subject, onclick: () => go({name: "project", subject: f.subject})}) : "", words(f.key), f.private ? " " : "", f.private ? locked() : "", f.withdrawn ? t(" · taken back", " · geri alındı") : "", f.status === "replaced" ? t(" · replaced", " · değişti") : "", f.task === "done" ? t(" · done", " · bitti") : f.task === "cancelled" ? t(" · cancelled", " · iptal") : ""), body);
+  if (!f.id || f.status === "replaced") return card;
+  const ask = !live(f) || guess(f) || f.warning && !open, acts = el("div", {className: "act" + (doubt(f) ? "" : " quiet")},
+    ...(open && live(f) ? [button(t("Done", "Bitti"), () => save(f, {task: "done", due: undefined})), button(t("Cancel task", "İşi iptal et"), () => save(f, {task: "cancelled", due: undefined}))] : []),
+    ask ? button(t("This is right", "Doğrusu bu"), () => save(f)) : "",
+    ...(live(f) ? [button(t("Change", "Değiştir"), async () => { if (busy(true)) return; const form = factForm(f, guard(async () => { form.replaceWith(acts); await load(); })); acts.replaceWith(form); form.elements.value.focus(); }),
+      open ? "" : button(t("Not true", "Doğru değil"), () => save(f, {task: undefined, due: undefined, withdrawn: true}))] : []));
+  body.append(acts);
+  return card;
+};
+const group = (title, rows, named) => rows.length ? [el("h2", {}, title, " ", el("small", {textContent: rows.length})), ...rows.map(f => factCard(f, named))] : [];
+const noteLink = (name, label) => el("a", {textContent: label || name, href: "#", onclick: e => { e.preventDefault(); go({name: "note", note: name}); }});
+const noteRow = (n, ...more) => el("li", {}, noteLink(n.name, n.inbox ? n.title.replace(/^\d{4}-\d\d-\d\d \d{6} /, "") : n.title), n.private ? locked() : "", el("small", {textContent: day(n.updated)}), ...more);
+const newest = (a, b) => b.effective_at.localeCompare(a.effective_at) || b.recorded_at.localeCompare(a.recorded_at);
+const back = () => button(t("Back", "Geri"), async () => go(view.from || {name: "today"}), "", "back");
+
+const VIEWS = {
+  today() {
+    const due = new Set(data.due), rest = data.facts.filter(f => !due.has(f.id) && !closed(f)), since = new Date(new Date().setHours(0, 0, 0, 0) - (period - 1) * 864e5);
+    const check = rest.filter(doubt).sort(newest), recent = rest.filter(f => new Date(f.recorded_at) >= since).sort((a, b) => b.recorded_at.localeCompare(a.recorded_at));
+    const pick = (n, label) => el("button", {type: "button", textContent: label, className: n === period ? "main" : "", ariaPressed: n === period, onclick: () => { if (busy()) return; period = n; show(); }});
+    return [el("h1", {textContent: t("Today", "Bugün")}), el("p", {className: "sub", textContent: new Date(data.today + "T12:00").toLocaleDateString(TR ? "tr" : navigator.language, {weekday: "long", day: "numeric", month: "long"})}),
+      el("div", {className: "tools"}, addButton()),
+      ...group(t("Due", "Günü gelenler"), data.facts.filter(f => due.has(f.id) && (f.due || "9") <= data.today)),
+      ...group(t("Saved", "Kaydedilenler"), recent.slice(0, 100)), recent.length > 100 ? el("p", {className: "empty", textContent: t(`${recent.length - 100} more are in their projects`, `${recent.length - 100} tanesi daha projelerinde`)}) : "", ...(data.facts.length ? [el("div", {className: "tools"}, pick(1, t("Today", "Bugün")), pick(7, t("7 days", "7 gün")))] : []),
+      ...(data.facts.length ? recent.length ? [] : [el("p", {className: "empty", textContent: t("Nothing was saved in this period.", "Bu dönemde bir şey kaydedilmedi.")})] : [el("p", {className: "empty", textContent: t("No facts yet. Tell your AI: “Poppy costs 100 euros, remember that.” The value appears here with its source, and every change after it.",
+        "Henüz bilgi yok. Yapay zekâna “Papatya 100 euro, bunu hatırla” de. Değer burada kaynağıyla görünür, sonraki her değişiklik de.")})]),
+      ...(check.length ? [el("div", {className: "tools"}, button(t(`${check.length} to check`, `Bakılacak ${check.length} bilgi`), async () => go({name: "check"})))] : [])];
+  },
+  check() {
+    const due = new Set(data.due), rows = data.facts.filter(f => !closed(f) && (doubt(f) || due.has(f.id))).sort(newest);
+    return [el("h1", {textContent: t("Please check", "Bir bakar mısın")}), el("p", {className: "sub", textContent: t("Out of focus is a guess. Confirm it, change it, or say that it is not true.", "Bulanık olan tahmindir. Onayla, değiştir ya da doğru değil de.")}),
+      ...group(t("Open", "Açık"), paired(rows)), rows.length ? "" : el("p", {className: "empty", textContent: t("Nothing needs you.", "Seni bekleyen bir şey yok.")})];
+  },
+  project({subject}) {
+    const rows = data.facts.filter(f => f.group === (data.facts.find(o => o.subject === subject) || {}).group).sort(newest), shown = rows.some(f => live(f) && !f.private && !guess(f) && !closed(f));
+    return [el("h1", {textContent: subject}), el("p", {className: "sub", textContent: rows.length ? t(`${rows.length} facts, last on ${day(rows[0].effective_at)}`, `${rows.length} bilgi, sonuncusu ${day(rows[0].effective_at)}`) : ""}),
+      el("div", {className: "tools"}, addButton(subject), shown ? button(t("Copy for ChatGPT, Gemini…", "ChatGPT, Gemini… için kopyala"), async () => go({name: "brief", subject}), "", "copy") : ""),
+      ...group(t("What is true now", "Şu an doğru olan"), rows.filter(f => live(f) && !closed(f)), false), ...group(t("Please check", "Bir bakar mısın"), rows.filter(f => !live(f) && !closed(f)), false), ...group(t("Finished", "Bitenler"), rows.filter(closed), false)];
+  },
+  async brief({subject}) {
+    const {text} = await api("/api/brief?subject=" + encodeURIComponent(subject));
+    return [el("h1", {textContent: t("Ready to paste", "Yapıştırmaya hazır")}), el("p", {className: "sub", textContent: t("Paste this into any AI. When you are done, paste its “For OneMind:” list into the inbox here. Private facts are never in it.",
+        "Bunu istediğin yapay zekâya yapıştır. İşin bitince onun “For OneMind:” listesini buradaki gelen kutusuna yapıştır. Özel bilgiler burada olmaz.")}),
+      el("div", {className: "tools"}, button(t("Copy", "Kopyala"), async () => { await navigator.clipboard.writeText(text); say(t("Copied", "Kopyalandı")); }, "main", "copy"), back()), el("pre", {textContent: text})];
+  },
+  inbox() {
+    const text = el("textarea", {placeholder: t("Thought, link, or a list from another AI", "Düşünce, link ya da başka yapay zekânın listesi"), ariaLabel: t("Save for later", "Sonrası için kaydet"), value: draft, oninput: () => { draft = text.value; }}), rows = data.notes.filter(n => n.inbox && !n.retired);
+    return [el("h1", {textContent: t("Inbox", "Gelen kutusu")}),
+      el("form", {className: "keep", onsubmit: e => { e.preventDefault(); if (text.value.trim()) guard(async () => { await api("/api/capture", {text: text.value}); draft = ""; await load(); say(t("Saved", "Kaydedildi")); })(); }}, text, el("button", {className: "main", textContent: t("Save", "Kaydet")})),
+      el("h2", {textContent: t("Waiting", "Bekleyenler")}), rows.length ? el("ul", {className: "rows"}, ...rows.map(n => noteRow(n, button(t("Archive", "Arşivle"), async () => { await api("/api/archive", {name: n.name}); await load(); })))) : el("p", {className: "empty", textContent: t("Empty.", "Boş.")})];
+  },
+  notes() {
+    const rows = data.notes.filter(n => !n.inbox && !n.retired), months = Map.groupBy ? Map.groupBy(rows.slice(0, 300), n => n.updated.slice(0, 7)) : new Map([["", rows.slice(0, 300)]]);
+    return [el("h1", {textContent: t("Notes", "Notlar")}), el("p", {className: "sub", textContent: t(`${rows.length} notes`, `${rows.length} not`)}),
+      ...[...months].flatMap(([month, notes]) => [month ? el("h2", {textContent: new Date(month + "-15").toLocaleDateString(TR ? "tr" : navigator.language, {month: "long", year: "numeric"})}) : "", el("ul", {className: "rows"}, ...notes.map(n => noteRow(n)))]),
+      rows.length > 300 ? el("p", {className: "empty", textContent: t(`${rows.length - 300} older notes: use search`, `${rows.length - 300} eski not daha var: aramayı kullan`)}) : ""];
+  },
+  async note({note}) {
+    const n = await api("/api/note?name=" + encodeURIComponent(note)), body = el("article"), lines = n.body.replace(/^\s+/, "").split("\n"), first = (lines[0].match(/^#\s+(.*)/) || [])[1];
+    for (const line of first ? lines.slice(1) : lines) {
+      const head = line.match(/^#{1,6}\s+(.*)/), box = head ? el("h3") : body;
+      (head ? head[1] : line).split(/(\[\[[^\[\]\n]+\]\])/).forEach(p => { const m = p.match(/^\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|(.*))?\]\]$/); box.append(m ? noteLink(m[1].trim(), m[2] || m[1]) : p); });
+      if (head) body.append(box); else body.append("\n");
+    }
+    return [el("div", {className: "tools", style: "margin:0 0 26px"}, back()), el("h1", {textContent: first || n.name.split("/").pop(), style: "font-size:clamp(28px,3.4vw,42px)"}), el("p", {className: "sub", textContent: `${n.name} · ${day(n.updated)}`}), n.warning ? el("p", {className: "warn", textContent: warning(n.warning)}) : "", body,
+      ...(n.links.length ? [el("h2", {textContent: t("Links", "Bağlantılar")}), el("ul", {className: "rows"}, ...n.links.map(l => el("li", {}, noteLink(l.to), el("small", {textContent: (TR && REL[l.relation]) || words(l.relation)}))))] : [])];
+  },
+  async search({q}) {
+    const rows = await api("/api/search?q=" + encodeURIComponent(q)), full = r => data.facts.find(f => f.id === r.id) || {...r, id: undefined};
+    return [el("h1", {textContent: q}), el("p", {className: "sub", textContent: rows.length ? t(`${rows.length} found`, `${rows.length} sonuç`) : t("Nothing found", "Bir şey bulunamadı")}), el("h2"),
+      ...rows.map(r => r.type === "fact" ? factCard(full(r)) : el("div", {className: "fact"}, el("p", {className: "what"}, t("note", "not"), el("br"), day(r.updated)), el("div", {}, el("p", {className: "value mid"}, noteLink(r.name, r.title)), el("p", {className: "src clamp", textContent: (r.heading ? r.heading + ": " : "") + r.text.slice(0, 420)}))))];
+  }};
+
+async function show(fresh) {
+  const mine = ++turn, nodes = await VIEWS[view.name](view);
+  if (mine !== turn) return;
+  const lamp = document.documentElement.style; lamp.setProperty("--h", view.subject ? hue(view.subject) : 250); lamp.setProperty("--c", view.subject ? .14 : .02);
+  stage.className = ""; stage.replaceChildren(...nodes.filter(n => n !== ""));
+  if (fresh) { void stage.offsetWidth; stage.className = "new"; const top = stage.querySelector("h1"); if (top && document.activeElement !== $("q")) { top.tabIndex = -1; top.focus({preventScroll: true}); } (matchMedia("(max-width:820px)").matches ? window : stage).scrollTo(0, 0); }
+  rail();
+}
+const go = guard(async next => { if (busy()) return; if (next.name !== "search") $("q").value = ""; view = {...next, from: next.from || (["note", "brief"].includes(next.name) ? view : undefined)}; await show(true); });
+function rail() {
+  $("state").replaceChildren(...(data.unlocked ? [icon("lock"), t(" Private notes are open", " Özel notlar açık")] : data.hidden ? [icon("lock"), t(` ${data.hidden} private note${data.hidden === 1 ? "" : "s"}, locked`, ` ${data.hidden} özel not, kilitli`)] : []));
+  const due = new Set(data.due), item = (label, target, count) => { const on = target.name === view.name && target.subject === view.subject; const b = el("button", {type: "button", title: label, onclick: () => go(target)}, el("span", {textContent: label}), count ? el("small", {textContent: count}) : ""); if (on) b.ariaCurrent = "page"; return el("li", {}, b); };
+  $("views").replaceChildren(item(t("Today", "Bugün"), {name: "today"}), item(t("Please check", "Bir bakar mısın"), {name: "check"}, data.facts.filter(f => !closed(f) && (doubt(f) || due.has(f.id))).length), item(t("Inbox", "Gelen kutusu"), {name: "inbox"}, data.notes.filter(n => n.inbox && !n.retired).length), item(t("Notes", "Notlar"), {name: "notes"}, data.notes.filter(n => !n.inbox && !n.retired).length));
+  const subjects = new Map();
+  for (const f of [...data.facts].sort(newest)) { const k = f.group; subjects.has(k) ? subjects.get(k).n++ : subjects.set(k, {name: f.subject, n: 1}); }
+  const list = $("projects"), top = list.scrollTop, side = list.lastChild?.scrollLeft;
+  list.replaceChildren(...(subjects.size ? [el("h2", {textContent: t("Projects and people", "Projeler ve kişiler")}), el("ul", {}, ...[...subjects.values()].map(s => item(s.name, {name: "project", subject: s.name}, s.n)))] : []));
+  list.scrollTop = top; if (side) list.lastChild.scrollLeft = side;
+}
+async function load() {
+  data = await api("/api/overview");
+  try { await show(!stage.firstChild); } catch (e) { view = {name: "today"}; await show(true); throw e; }  // it may be private now: leave nothing of it here
+}
+document.documentElement.lang = TR ? "tr" : "en";
+$("key").textContent = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K";
+$("q").placeholder = t("Search", "Ara"); $("q").ariaLabel = t("Search everything you know", "Bildiğin her şeyde ara");
+let wait; $("q").oninput = () => { clearTimeout(wait); wait = setTimeout(() => { const q = $("q").value.trim(); go(q ? {name: "search", q, from: view.name === "search" ? view.from : view} : view.from || {name: "today"}); }, 160); };
+addEventListener("keydown", e => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); $("q").select(); } else if (e.key === "Escape" && $("q").value) { $("q").value = ""; $("q").oninput(); } });
+// What was saved elsewhere appears when you come back; private notes leave the page as soon as they are locked again.
+const refresh = async () => {
+  if (!data) return;
+  const was = data.unlocked; let now;
+  try { now = await api("/api/overview"); } catch (e) {
+    if (was) { data = null; $("q").value = ""; $("projects").replaceChildren(); $("views").replaceChildren(); $("state").replaceChildren(); stage.replaceChildren(el("p", {className: "empty", textContent: t("`onemind web` has stopped, so what was open here is closed. Start it again.", "`onemind web` durdu, bu yüzden buradaki sayfa kapatıldı. Yeniden başlat.")})); }
+    throw e;
+  }
+  const form = stage.querySelector("form.edit");
+  if (was && !now.unlocked) {
+    $("q").value = ""; view = {name: "today"};
+    // Only a public form stays. Other unfinished text may be private: out of sight, and back when the notes are open again.
+    const stays = form && !form.secret.checked && (!form.about || now.facts.some(f => f.subject === form.about));
+    if (draft || form && !stays) held = {draft, form: stays ? null : form};
+    draft = "";
+    if (stays) { data = now; stage.replaceChildren(form); rail(); } else await load();
+    if (held) say(t("What you were typing is kept. It comes back when you unlock.", "Yarım kalan yazın duruyor. Kilidi açınca geri gelir."), true);
+  } else if (now.unlocked && held && !form) {
+    const {draft: text, form: typed} = held; held = null;
+    draft = [text, draft].filter(Boolean).join("\n"); await load();
+    if (typed) stage.prepend(typed); else await go({name: "inbox"});
+  } else if (form || document.activeElement?.matches("textarea")) data = now; else await load();
+};
+addEventListener("focus", guard(refresh)); setInterval(() => data?.unlocked && guard(refresh)(), 10000);
+guard(load)();
+}
+</script></html>

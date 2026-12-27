@@ -1,0 +1,32 @@
+name: tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python: ["3.11", "3.14"]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+        with:
+          python-version: ${{ matrix.python }}
+      - run: uv sync --locked
+      - run: uv run pytest -q
+      - name: The built package works in an empty home
+        run: |
+          uv build --wheel
+          mkdir -p memory/notes memory/facts
+          uvx --from ./dist/*.whl onemind --home memory add "hello from CI"
+          uvx --from ./dist/*.whl onemind --home memory search hello | grep "hello from CI"
+          uvx --from ./dist/*.whl onemind --home memory backup
+          uvx --from ./dist/*.whl onemind --home memory doctor
+        shell: bash

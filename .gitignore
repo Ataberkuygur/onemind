@@ -1,0 +1,14 @@
+__pycache__/
+.venv/
+.pytest_cache/
+dist/
+# A memory that was made inside the clone: on macOS and Windows ~/onemind and ~/OneMind are one folder.
+/memory/
+/notes/
+/facts/
+/onemind.toml
+*.zip
+.env*
+*-backups/
+*.before-onemind
+*.part
