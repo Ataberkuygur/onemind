@@ -115,7 +115,8 @@ def build(brain: Brain | None = None) -> FastMCP:
         """Write down where unfinished work stands, so that another AI or computer can go on with it. The same project and work
         again replaces it. work: two or three words. done: what is ready, with file names. next: the next step. failed: what was
         tried and did not work, and why. finished: the work is over, nobody has to go on."""
-        text = f"Done: {done}" + (f" Tried, did not work: {failed}" if failed.strip() else "") + ("" if finished else f" Next: {next}")
+        # the next step first: a long text is cut at its end
+        text = ("" if finished else f"Next: {next} ") + (f"Tried, did not work: {failed} " if failed.strip() else "") + f"Done: {done}"
         return facts.record(brain.home, project, f"{LEFT}: {work}", text, "observation", f"written by {brain.home.listens or 'an AI'} while working",
                             task="done" if finished else "open")
 

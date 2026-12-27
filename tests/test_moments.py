@@ -6,6 +6,7 @@ from onemind import facts
 from onemind.brain import Brain
 from onemind.hooks import answer
 from onemind.moments import ENDED, GO_ON, LEAVING, WHERE, WRONG
+from onemind.server import build
 from onemind.store import key
 
 
@@ -42,9 +43,10 @@ def test_the_opening_shows_only_the_work_of_this_folder(home):
 
 
 def test_a_long_state_of_the_work_is_not_lost_when_it_was_written_before(home):
+    tool = build(Brain(home))._tool_manager._tools["leave_off"].fn
     for n in range(3):
-        left(home, "Poppy", "ödeme", f"Done: {'form ve doğrulama ' * 55} Next: adım {n}")
-    left(home, "Poppy", "logo", "Done: " + "taslak " * 300 + "Next: renk")
+        tool("Poppy", "ödeme", "form ve doğrulama " * 55, f"adım {n}")
+    tool("Poppy", "logo", "taslak " * 300, "renk")
     text = Brain(home).session("/code/poppy")
     assert "Next: adım 2" in text and "adım 1" not in text and "Next: renk" in text
 
