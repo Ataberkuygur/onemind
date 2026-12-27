@@ -2,13 +2,14 @@
 from __future__ import annotations
 
 import functools
+import os
 import sys
 
 from mcp.server.fastmcp import FastMCP
 from mcp.server.fastmcp.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
-from . import facts, store
+from . import facts, store, transcript
 from .brain import Brain, fact_line
 from .hooks import HOOKED
 from .moments import LEFT
@@ -109,6 +110,21 @@ def build(brain: Brain | None = None) -> FastMCP:
         double quotes, which are checked against what they typed; otherwise a file or a URL.
         effective_at: the day it became true (default today). task: open, waiting, done or cancelled. due: a date."""
         return facts.record(brain.home, subject, key, value, kind, source, effective_at or None, task or None, due or None, private)
+
+    @tool()
+    def recall(query: str = "", also: str = "", conversation: str = "", limit: int = 5) -> dict:
+        """Look something up in the original text of this conversation, or of an earlier one in this folder on this computer: what was
+        said, what a command answered, what failed. For details that a summary has lost. It matches words, so give two wordings.
+        conversation: an id that OneMind gave you; empty: the last ones in this folder. An id without a query shows where that conversation
+        stopped, to go on with it here; an action at the end without a result was cut off: look whether it was done before you repeat it.
+        Oldest first. Only who=user is the user's word, and it may have been corrected later in words that do not match:
+        for what holds now, a price or a decision, ask search as well."""
+        paths = transcript.known(brain.home, os.getcwd(), conversation)
+        if not query.strip() and not conversation:
+            raise ValueError("Give a query, or the id of a conversation.")
+        found = transcript.recall(paths, query, also, max(1, min(limit, 10))) if query.strip() else [t for id, path in paths.items() for t in transcript.take(brain.home, id, path)]
+        return {"passages": [{"who": t["who"], "at": t["at"], "turn": t["n"], "conversation": t["conversation"], "text": t["passage"]} for t in found],
+                **({} if found else {"note": "Nothing found, or no conversation of this folder is kept on this computer."})}
 
     @tool(writes=True)
     def leave_off(project: str, work: str, done: str, next: str, failed: str = "", finished: bool = False) -> dict:

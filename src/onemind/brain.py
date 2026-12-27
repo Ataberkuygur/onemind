@@ -7,7 +7,7 @@ import re
 import sqlite3
 from pathlib import Path
 
-from . import facts, moments
+from . import facts, moments, transcript
 from .notes import INBOX, RELATIONS, Notes, inboxed
 from .search import Index
 from .store import Home, digest, key, write
@@ -190,13 +190,14 @@ class Brain:
         retired = self.notes.retired()
         return [n for n in self.notes.seen().values() if key(n.id).startswith(f"{moments.RECIPES}/") and n.id not in retired]
 
-    def moment(self, prompt: str, first: bool, count: int, session: str, folder: str = "") -> str:
+    def moment(self, prompt: str, first: bool, count: int, session: str, folder: str = "", program: str = "") -> str:
         wanted = _words(Path(folder).name)
 
         def here(claim: dict, said: str) -> int:
             name = _words(claim["subject"])
             return 2 if _named(said.split(), name) else int(_same(wanted, name))
-        return moments.look(self.home, self._facts(), prompt, first, count, session, here)
+        return moments.look(self.home, self._facts(), prompt, first, count, session, here,
+                            lambda words: transcript.earlier(self.home, program, session, folder, words))
 
     def news(self, added: set[str], last: str, about: set[str], folder: str = "") -> list[str]:
         """Lines about what changed elsewhere while this conversation was open. about: the subjects it has dealt with."""

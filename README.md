@@ -20,6 +20,7 @@ A plain memory keeps the latest text. OneMind keeps the evidence. A guess of the
 - **Your words are checked.** In Claude Code and Codex, a quote stored as yours is looked up in what you really typed. If it is not there, the fact is marked and counts as a guess.
 - **One memory for all your programs.** Claude Code, Codex, Claude Desktop, Cursor, or any other MCP client.
 - **Goes on where you stopped.** Say "continue" in a new conversation, in another program or on another computer. It knows what is done, what failed and what comes next. If more than one thing is open, it asks which.
+- **No handoffs.** Close a window that has grown too long, open a new one and say "go on with the logo". It finds that conversation, also one that was cut off in the middle, and any detail that was said or shown in it.
 - **Open conversations stay up to date.** Change a price in Codex, and the Claude window that has been open since the morning knows it with your next message.
 - **Learns from "not like that".** It puts it right, then asks whether that should hold from now on. After your yes every program knows.
 - **Holds you to your decisions.** Ask for something you once ruled out, and it tells you before it starts.
@@ -84,7 +85,8 @@ In Claude Code and Codex, OneMind watches for these moments and tells the AI wha
 
 | When | What happens |
 |---|---|
-| you begin with "continue" or "where were we" | it takes up the unfinished work of this folder; if several are open, it asks which one |
+| you begin with "continue" or "where were we" | it takes up the work that you name, or the only one of this folder; otherwise it asks which one, by name, and never guesses |
+| a long conversation is shortened by the program | the AI is told to look a lost detail up in the original before it guesses |
 | you stop, or every few messages | the AI writes down where the work stands |
 | you correct how it works | it asks: from now on, only here or everywhere? |
 | you ask for what you have decided against | it says so first, with the date |
@@ -124,7 +126,8 @@ The answer does not depend on the order in which the lines arrive, so all your c
 - A note is private if it is in a folder called `private` (or `özel`), has the tag `#private` (or `#özel`), or has the line `private: true` at the top, before its text. If the top of a note cannot be read, it is treated as private.
 - Links on the disk (symlinks) inside the notes folder are not followed.
 - **The lock covers OneMind's own tools.** Your files are not encrypted. An AI program that may read any file or run any command on your computer can do what you can, including opening the folder. Use disk encryption, and deny that program access to the folder if this matters to you.
-- The AI labels who said a thing. Claude Code and Codex let OneMind check a quote against your last 100 messages. These, and the beginning of your last message in each of the last 50 conversations (for follow-up questions), are kept on your computer, outside the memory folder. A ✓ means that you typed those words, not that the AI understood them. Other programs do not offer this, so there a wrong label can go unnoticed. The source is always shown.
+- The AI labels who said a thing. Claude Code and Codex let OneMind check a quote against your last 100 messages. These, and the beginning of your last message in each of the last 200 conversations (for follow-up questions, with its name, folder and the place of its file), are kept on your computer, outside the memory folder. A ✓ means that you typed those words, not that the AI understood them. Other programs do not offer this, so there a wrong label can go unnoticed. The source is always shown.
+- To look into an earlier conversation, OneMind reads the file that Claude Code or Codex keeps on this computer anyway. It does not copy it, sends it to no other computer, and shows a program only its own conversations. When the program has deleted the file, only the saved facts and notes are left. "Continue" offers the conversations of the last 14 days.
 - If the folder is moved or its drive is missing, OneMind says so and saves nothing, instead of starting an empty memory.
 - Search matches words, word endings, typos and spelling by ear, in Turkish and English. A question that shares no word with the note is often missed.
 

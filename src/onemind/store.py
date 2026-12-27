@@ -329,3 +329,17 @@ def daily_backup(home: Home) -> None:
         with home.lock():
             if due():  # several programs start at once; one backup is enough
                 backup(home)
+
+
+def keep(home: Home, name: str, change):
+    """Read a small file of the state folder, and keep what change() makes of it."""
+    path = home.state / name
+    with home.lock():
+        try:
+            old = json.loads(path.read_text("utf-8"))
+        except (OSError, ValueError):
+            old = None
+        new, result = change(old)
+        if new != old:
+            write(path, json.dumps(new).encode())
+    return result

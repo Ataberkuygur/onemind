@@ -6,12 +6,11 @@ asks, the user decides.
 from __future__ import annotations
 
 import datetime as dt
-import json
 import re
 
 from . import facts, heard
 from .search import STOP_PLAIN
-from .store import Home, digest, key, write
+from .store import Home, digest, keep, key
 
 LEFT = "left off"  # how the key of a fact begins that says where work stopped
 RECIPES = "recipes"  # the folder of the notes that are called by name
@@ -20,6 +19,7 @@ LONG, LIKE, SAME, KEPT = 10, 0.25, 0.95, 300  # an explanation: its words, how a
 
 GO_ON = re.compile(r"^(\w+ )?devam$|\b(devam (et|ed)\w*|continue|carry on|go on|keep going)\b")
 WHERE = re.compile(r"\b(kaldig\w+ yer\w*|nerede kal(mis|di)\w*|where (were|did) (we|i)\b.*|where (we|i) left off)")
+FILL = set("lutfen hadi haydi tamam evet simdi buradan oradan isi ise isine isle ilgili hakkinda please work with this that the".split())  # says nothing about which work
 LEAVING = re.compile(r"\b(bugunluk (bu kadar|yeter)|(yarin|sonra|aksama?) (devam|bakariz|hallederiz)|mola ver\w*|kapatiyorum|cikiyorum|"
                      r"(that is|that s|thats) (it|all) for (today|now)|(go on|continue) (tomorrow|later)|call it a day)\b")
 ENDED = re.compile(r"\b(tesekkur\w*|sag ?ol\w*|eyvallah|eline saglik|bitti|bugunluk (bu kadar|yeter)|(super|harika|guzel) oldu|thanks?( you)?|thx|perfect|all done)\b")
@@ -28,39 +28,32 @@ WRONG = re.compile(r"\b([bs]?oyle (yapma|olmaz|degil|istem|deme)\w*|kac (kere|ke
 ALWAYS = re.compile(r"\b(bundan (sonra|boyle)|her zaman|hicbir zaman|asla|bir daha|from now on|always|never|ever again)\b")
 
 
-def _state(home: Home, name: str, change):
-    """Read a small file of the state folder, and keep what change() makes of it."""
-    path = home.state / name
-    with home.lock():
-        try:
-            old = json.loads(path.read_text("utf-8"))
-        except (OSError, ValueError):
-            old = None
-        new, result = change(old)
-        if new != old:
-            write(path, json.dumps(new).encode())
-    return result
-
-
 def stopped(rows: list[dict]) -> list[dict]:
     """Work that somebody can go on with, the newest first."""
     left = [c for c in rows if facts.live(c) and c.get("task") and key(c["key"]).startswith(LEFT) and not c.get("private")]
     return sorted(left, key=facts._order, reverse=True)
 
 
-def go_on(rows: list[dict], said: str, first: bool, here) -> str:
-    """'Continue' at the beginning of a conversation: with what? In the middle of one it means the work at hand."""
+def go_on(rows: list[dict], said: str, first: bool, here, talks=lambda words: []) -> str:
+    """'Continue' at the beginning of a conversation: with what? In the middle of one it means the work at hand.
+    Many people keep a conversation for each job, so this never guesses: one that is named or the only one here, or a question."""
     if len(said.split()) > 12 or not (WHERE.search(said) or first and GO_ON.search(said)):
         return ""
-    left = stopped(rows)
-    best = max((here(c, said) for c in left), default=0)
-    left = [c for c in left if here(c, said) == best]
-    if not left:
+    named = {w for w in GO_ON.sub(" ", WHERE.sub(" ", said)).split() if len(w) > 2 and w not in STOP_PLAIN and w not in FILL}
+    choices = [(here(c, said), f"- {c['subject']} / {c['key'][len(LEFT):].strip(' :')} ({c['recorded_at'][:16].replace('T', ' ')} UTC, {c['source']}): {c['value']}", "note") for c in stopped(rows)]
+    choices += [(t["fits"], f"- the conversation \"{t['title']}\" (last used {dt.datetime.fromtimestamp(t['used']):%d %B %H:%M}{', perhaps still open in another window' if t['open'] else ''}; its files: {t['folder']}; id {t['id']})", "talk")
+                for t in talks(named)]
+    if not choices:
         return "OneMind knows of no unfinished work. If it is not clear what the user wants to go on with, ask."
-    lines = "\n".join(f"- {c['subject']} / {c['key'][len(LEFT):].strip(' :')} ({c['recorded_at'][:16].replace('T', ' ')} UTC, {c['source']}): {c['value']}" for c in left[:4])
-    what = ("The user wants to go on with this. Say in one line where it stopped, look whether that still holds, and do the next step:" if len(left) == 1 else
-            "The user wants to go on, and there is more than one thing. Ask in one short question which one, naming them, the most likely first:")
-    return f"{what}\n{lines}"
+    best = max(fits for fits, _, _ in choices)
+    notes, spoken = ([line for fits, line, kind in choices if fits == best and kind == k] for k in ("note", "talk"))
+    lines = "\n".join([*notes[:4], *spoken[:5]])
+    get = "call recall with conversation=<its id> and no query to see where it stopped" if spoken else ""
+    if best and len(notes) < 2 and len(spoken) < 2 and not (named and best < 2):
+        return (f"The user wants to go on with this{f'; first {get}' if get else ''}. Say in one line what it is and where it stopped, look whether that still holds, "
+                f"and do the next step:\n{lines}")
+    return ("The user wants to go on, and it is not certain with what. Do nothing yet and do not choose for them: ask in one short question which one, in plain words, by name, "
+            f"without ids and folders, the most likely first (the same work may stand here twice; name it once).{f' When they have answered, {get}.' if get else ''}\n{lines}")
 
 
 def lesson(said: str) -> str:
@@ -87,7 +80,7 @@ def tidy(home: Home, rows: list[dict], said: str, here) -> str:
         wait.sort(key=lambda c: (-here(c, said), facts._order(c)))
         some = [c for c in wait if key(c["subject"]) == key(wait[0]["subject"])][:3]
         return asked | {c["id"]: today.isoformat() for c in some}, some
-    some = _state(home, "tidied.json", choose)
+    some = keep(home, "tidied.json", choose)
     if not some:
         return ""
     lines = "\n".join(f"- {c['subject']} / {c['key']}: {c['value'][:200]} [task: {c['task']}] ({c['effective_at']})" for c in some)
@@ -121,7 +114,7 @@ def recipe(home: Home, said: str, session: str) -> str:
         like = [(t, share) for t in told or [] if (share := len(set(t[1]) & set(mine)) / len(set(t[1]) | set(mine))) >= LIKE]
         third = len({t[0] for t, share in like if share < SAME} - {session}) >= 2 and not any(t[2] for t, _ in like)
         return [*(told or []), [session, mine, third]][-KEPT:], third
-    if not _state(home, "explained.json", look):
+    if not keep(home, "explained.json", look):
         return ""
     return ("The user seems to explain the same kind of work for the third time. Do it, then ask in one short question whether you should keep it as a recipe, "
             f"and propose a name of two or three words. Only after a yes: add_note with folder \"{RECIPES}\", the name as title, kind user, and as body the steps, "
@@ -135,8 +128,8 @@ def stand(said: str, count: int) -> str:
             "Not for a mere talk. Do not mention it to the user.")
 
 
-def look(home: Home, rows: list[dict], prompt: str, first: bool, count: int, session: str, here) -> str:
+def look(home: Home, rows: list[dict], prompt: str, first: bool, count: int, session: str, here, talks=lambda words: []) -> str:
     """At most one question to the user for one message; what they said now comes before what is old."""
     said = " ".join(re.findall(r"\w+", key(prompt)))
     known = recipe(home, said, session)  # looks at every message, also when something else is said about it
-    return "\n".join(filter(None, [go_on(rows, said, first, here) or lesson(said) or known or tidy(home, rows, said, here), stand(said, count)]))
+    return "\n".join(filter(None, [go_on(rows, said, first, here, talks) or lesson(said) or known or tidy(home, rows, said, here), stand(said, count)]))

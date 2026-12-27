@@ -36,7 +36,7 @@ def test_a_conversation(home):
         ("search", {"query": "Poppy projesinin fiyatı neydi"}), ("search", {"query": "zebra"}), ("get_note", {"name": "Teşhis"}),
         ("update_note", {"name": "Teşhis", "body": "x"}), ("get_context", {"project": "/code/poppy"}),
         ("search", {"query": "kombinin basinci kac"})])
-    assert len(tools) == 9
+    assert len(tools) == 10
     assert not any(r.isError for i, r in enumerate(out) if i not in (6, 7))
     assert json.loads(text(out[1]))["replaced"] == ["100 euro"]
     assert "120 euro" in text(out[4]) and "sohbet 2026-01-03" in text(out[4]) and "replaced '100 euro'" in text(out[4])
