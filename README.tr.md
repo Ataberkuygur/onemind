@@ -92,16 +92,16 @@ Sonuç satırların geliş sırasına bağlı değildir; klasörü paylaşan iki
 
 ## Ölçüm
 
-700 uydurma Türkçe not ve arama yazılırken kullanılmamış 143 soru. Notlar, sorular ve puanlama, benzer amaçlı daha büyük bir proje olan [AvenoxBeyin](https://github.com/avenoxai/avenoxbeyin)'den geliyor. OneMind'ın araması aynı setin diğer 257 sorusuyla ayarlandı. İki taraf da 27 Aralık 2026'da, gerçek bir mesajın geçtiği kancadan geçirilerek ölçüldü.
+700 uydurma Türkçe not ve arama yazılırken kullanılmamış 143 soru, 27 Aralık 2026'da gerçek bir mesajın geçtiği kancadan geçirilerek soruldu.
 
-| Mesaja kendiliğinden eklenen | OneMind 1.0 | AvenoxBeyin 3.39 |
-|---|---|---|
-| doğru not ilk sırada | **%66** | %49 |
-| doğru not ilk üçte | %72 | %66 |
-| not gerekmeyince susuyor | **%69** | %30 |
-| eklenen yazı, karakter | **1.047** | 2.688 |
+| Mesaja kendiliğinden eklenen | OneMind 1.0 |
+|---|---|
+| doğru not ilk sırada | %66 |
+| doğru not ilk üçte | %72 |
+| not gerekmeyince susuyor | %69 |
+| eklenen yazı, karakter | 1.047 |
 
-İkinci satırdaki fark beş sorudur, rastlantı olabilir. Soru setinin cevap ya da işe yarar diye gösterdiği not doğru sayılır. [`bench/turkish_search.py`](bench/turkish_search.py) OneMind tarafını tekrarlar ve onların tarafının kendi betikleriyle nasıl çalıştırılacağını söyler (`VERSION` 3.39.0). Kapalı sorulara bakarak ayar yapma.
+Soru setinin cevap ya da faydalı dediği not doğru sayılır. [`bench/turkish_search.py`](bench/turkish_search.py) ölçümü tekrarlar ve soruların nereden geldiğini söyler.
 
 Söylenmeden kaydediyor mu? Her biri 26 mesajlık üç uydurma konuşmada (Claude Code, iki kez Opus, bir kez Sonnet, küçük bir site üzerinde çalışırken) on karar, tarih, iş ve ucu açık fikir lafın arasında geçti, hiçbirinde "kaydet" denmedi. Üçünde de onu birden kaydedildi. Codex önce onda birini kaydetmişti; OneMind bunu başta daha açık söylediğinden beri aynı konuşmanın kısa halinde (14 mesaj) üç denemede de onunu kaydetti. Bu, yazarın yaptığı küçük bir deneme ve metin tam bu konuşma üzerinde düzeltildi: neyin kaydedileceğine yapay zekâ karar verir, yani kaçırabilir. `onemind web` bugün kaydedilenleri gösterir.
 

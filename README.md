@@ -92,16 +92,16 @@ The answer does not depend on the order in which the lines arrive, so two comput
 
 ## Measured
 
-700 invented Turkish notes and 143 questions that were not used while building the search. Notes, questions and scoring come from [AvenoxBeyin](https://github.com/avenoxai/avenoxbeyin), a larger project with a similar goal. OneMind's search was tuned on the other 257 questions of the same set. Both sides were measured through the hook that a real message goes through, on 27 December 2026.
+700 invented Turkish notes and 143 questions that were not used while building the search, asked through the hook that a real message goes through, on 27 December 2026.
 
-| What is added to a message by itself | OneMind 1.0 | AvenoxBeyin 3.39 |
-|---|---|---|
-| right note first | **66%** | 49% |
-| right note in the first three | 72% | 66% |
-| stays silent when no note is needed | **69%** | 30% |
-| text added, characters | **1,047** | 2,688 |
+| What is added to a message by itself | OneMind 1.0 |
+|---|---|
+| right note first | 66% |
+| right note in the first three | 72% |
+| stays silent when no note is needed | 69% |
+| text added, characters | 1,047 |
 
-The difference in the second row is five questions, which may be chance. A note counts as right if the question set names it as the answer or as useful too. [`bench/turkish_search.py`](bench/turkish_search.py) repeats OneMind's side and says how to run theirs with their own script (`VERSION` 3.39.0). Do not tune on the closed questions.
+A note counts as right if the question set names it as the answer or as useful too. [`bench/turkish_search.py`](bench/turkish_search.py) repeats the measurement and says where the questions come from.
 
 Does it save without being told? In three invented conversations of 26 messages each (Claude Code, twice with Opus and once with Sonnet, working on a small website), ten decisions, dates, tasks and open ideas were mentioned in passing, never with "save this". All ten were saved each time. Codex had saved only one of ten; since OneMind says it more clearly at the start, it saved all ten in three shorter runs (14 messages) of the same conversation. That is a small test by the author, and the wording was improved on this very conversation: the AI decides what to save, so it can miss something. `onemind web` shows what was saved today.
 

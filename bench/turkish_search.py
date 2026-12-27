@@ -1,13 +1,12 @@
-"""What each project adds to a message by itself, on the public question set of AvenoxBeyin (MIT): 700 invented Turkish notes and 400 questions.
+"""What OneMind adds to a message by itself, measured with invented Turkish notes and questions.
 
-  git clone https://github.com/avenoxai/avenoxbeyin
-  uv run python bench/turkish_search.py avenoxbeyin [open|closed]
+  git clone https://github.com/avenoxai/avenoxbeyin   # the questions and the scoring are theirs (MIT)
+  uv run python bench/turkish_search.py avenoxbeyin [open|closed|sealed|last|outdated] [--detail]
 
-Notes, questions and scoring are theirs and are read from the clone. Both sides go through the hook that a real message goes
-through, and all text that the hook adds is counted. Their side comes from their own script, measured at VERSION 3.39.0:
-  python3 bench/search_eval.py build --repo . --work DIR
-  python3 bench/search_eval.py run --work DIR --set [open|closed] --way hook
+Every question goes through the hook that a real message goes through, and all text that the hook adds is counted. Tune on
+`open`, `sealed` and `outdated`. `closed` and `last` are looked at once, at the end.
 """
+import json
 import os
 import re
 import sys
@@ -23,8 +22,14 @@ from onemind.brain import Brain  # noqa: E402
 from onemind.hooks import answer  # noqa: E402
 from onemind.store import Home  # noqa: E402
 
-closed = "closed" in sys.argv[2:]
-rows = theirs.lines("notes.jsonl")
+which = next((a for a in sys.argv[2:] if not a.startswith("-")), "open")
+secret = which in ("closed", "last")
+if which == "outdated":
+    rows, questions = theirs.lines("outdated_notes.jsonl"), theirs.lines("outdated_questions.jsonl")
+elif which in ("sealed", "last"):
+    rows, questions = theirs.lines("notes.jsonl") + theirs.lines("sealed_notes.jsonl"), theirs.lines(f"{which}_questions.jsonl")
+else:
+    rows, questions = theirs.lines("notes.jsonl"), [q for q in theirs.lines("questions.jsonl") if theirs.closed(q) == secret]
 private = {r["id"] for r in rows if r.get("visibility") == "private"}
 NOTE = re.compile(r"""(?m)^- Note (?:'(.*?)'|"(.*?)")(?: › .*)? \(\d{4}-\d\d-\d\d\):\n""")
 
@@ -52,11 +57,11 @@ with tempfile.TemporaryDirectory() as folder:
 
     ask("merhaba", "warm")  # builds the index once
     results = []
-    for question in theirs.lines("questions.jsonl"):
-        if theirs.closed(question) != closed:
-            continue
+    for question in questions:
         earlier = ask(question["previous"], question["id"])[0] if question.get("previous") else []
         records, chars, ms = ask(question["prompt"], question["id"])
         records += [r for r in earlier if r["id"] not in {n["id"] for n in records}]  # still in the conversation
         results.append(theirs.score(question, records, private) | {"chars": chars, "ms": ms})
-theirs.report(results, f"OneMind, {'closed' if closed else 'open'}", not closed)
+theirs.report(results, f"OneMind, {which}", "--detail" in sys.argv and not secret)
+if "--out" in sys.argv and not secret:
+    Path(sys.argv[-1]).write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in results), encoding="utf-8")
