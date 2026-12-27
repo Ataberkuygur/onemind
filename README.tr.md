@@ -19,6 +19,7 @@ Sıradan bir hafıza son yazılanı tutar. OneMind kanıtı tutar. Yapay zekân�
 - **Her bilginin kaynağı var.** Sen söyledin, sen karar verdin, bir dosyada görüldü ya da yapay zekâ tahmin etti. Eski değer geçmişte durur.
 - **Sözün kontrol edilir.** Claude Code ve Codex'te senin sözün diye kaydedilen alıntı, gerçekten yazdıklarında aranır. Orada yoksa bilgi işaretlenir ve tahmin sayılır.
 - **Bütün programlarına tek hafıza.** Claude Code, Codex, Claude Desktop, Cursor ve MCP kullanan her program.
+- **Bütün bilgisayarlarında tek hafıza.** Bir kez `onemind sync öbür-bilgisayar`. Sonra birbirlerini doğrudan, bulutsuz güncel tutarlar.
 - **Kendiliğinden konuşur, gerekmedikçe susar.** Claude Code ve Codex'te bir projenin adını an, yapay zekâ onun güncel durumunu görür; konuşma başına bir kez. Diğer mesajlara ancak gerçekten uyan bir not varsa eklenir.
 - **Nasıl istediğini bilir.** "Maillerimi kısa yaz, Selam ile başla" dediysen bu, Claude Code ve Codex'te her konuşmanın başında durur; diğer programlar OneMind'a sorunca alır.
 - **Son söz senin.** `onemind web` bugün ne kaydedildiğini gösterir. Değiştir, geri al ya da kendin ekle. Tahmin, sen onaylayana kadar bulanık durur.
@@ -59,6 +60,7 @@ Güncellemek için ilk komutu `--force` ekleyerek yeniden çalıştır. Windows'
 | `onemind due` | günü gelen ve geçen işler |
 | `onemind import export.zip` | ChatGPT ya da Claude'dan indirdiğin sohbetleri al; `onemind search --history` onları bulur |
 | `onemind unlock 15` / `onemind lock` | özel notları 15 dakika aç / kapat |
+| `onemind sync ayse@192.168.1.20` | iki bilgisayarda tek hafıza, aşağıda anlatılıyor |
 | `onemind backup` | not ve bilgilerin denetlenmiş yedeğini al (ekler hariç); bir yapay zekâ programının OneMind'ı kullandığı her gün bir tane kendiliğinden alınır |
 | `onemind restore yedek.zip yeni-klasör` | yedeği boş bir klasöre aç |
 | `onemind doctor` | her şeyi kontrol et |
@@ -71,6 +73,21 @@ notes = "."               # bütün klasörü oku
 unlabelled = "private"    # `scope` yazmayan her notu gizle
 ```
 
+## Birden çok bilgisayar
+
+OneMind'ı ikisine de kur, ikisinde de `onemind setup` çalıştır. Sonra birinde, öbürünü `ssh`e yazdığın gibi yaz:
+
+```bash
+onemind sync ayse@192.168.1.20
+```
+
+Bu, iki hafızayı aynı yapar ve öbür bilgisayarı hatırlar. Bundan sonrası arka planda olur: yapay zekân bir şey kaydettikten birkaç saniye sonra ve ona yazdığında. Bir bilgisayardan diğerlerinin her biri için bir kez yap, hepsi tek hafızayı paylaşır. En son ne zaman çalıştığını `onemind doctor` gösterir, `onemind sync --stop` bitirir.
+
+- O bilgisayara şifre sormadan (anahtarla) `ssh` gerekir. Mac'te *Uzaktan Oturum Açma*yı aç, Windows'ta *OpenSSH Sunucusu*nu kur. Dosyalar bir bilgisayardan öbürüne şifreli gider, başka hiçbir yere gitmez. Biri kapalıysa sonra yetişir.
+- Eşitlemeyi hep komutu çalıştırdığın bilgisayar başlatır. Öbüründe kaydedilen, burada bir yapay zekâya bir sonraki yazışında gelir.
+- İki tarafın bilgileri birleşir. Bir not iki tarafta da değiştiyse iki hali de kalır. Birinde silinen not, öbüründe yedek klasöründeki `deleted` içine taşınır.
+- Özel notlar da gider ve orada da kilitli kalır. Ekler ve `onemind.toml` gitmez.
+
 ## Doğruya nasıl karar veriyor
 
 1. Bilgi üç parçadır: konu, başlık, değer. `Papatya / fiyat: 120 euro`.
@@ -78,11 +95,11 @@ unlabelled = "private"    # `scope` yazmayan her notu gizle
 3. En ağırı senin sözün ve kararın, sonra bir kaynakta görülen, en son yapay zekânın tahmini ve önerisi.
 4. Yeni değer ancak kaynağı en az eskisi kadar güçlüyse geçerli olur. Değilse "onaylanmadı" diye görünür.
 
-Sonuç satırların geliş sırasına bağlı değildir; klasörü paylaşan iki bilgisayar aynı doğruya varır. Notlar düz dosyadır: iki bilgisayar aynı notu aynı anda değiştirirse kararı eşitleme programın verir.
+Sonuç satırların geliş sırasına bağlı değildir; bütün bilgisayarların aynı doğruya varır.
 
 ## Gizlilik ve sınırlar
 
-- OneMind hiçbir yere bir şey göndermez. Yapay zekânın ondan okuduğu, sohbetin geri kalanı gibi o yapay zekânın şirketine gider.
+- OneMind, `onemind sync` ile bağladığın kendi bilgisayarların dışında hiçbir yere bir şey göndermez. Yapay zekânın ondan okuduğu, sohbetin geri kalanı gibi o yapay zekânın şirketine gider.
 - Bir not `private` ya da `özel` klasöründeyse, `#private` ya da `#özel` etiketi varsa ya da başında, metinden önce `private: true` satırı varsa özeldir. Notun başı okunamıyorsa da özel sayılır.
 - Not klasörünün içindeki disk bağlantıları (symlink) izlenmez.
 - **Kilit, OneMind'ın kendi araçlarını kapsar.** Dosyaların şifreli değildir. Bilgisayarında her dosyayı okuyabilen ya da her komutu çalıştırabilen bir yapay zekâ programı, senin yapabildiğini yapar; klasörü de açabilir. Senin için önemliyse disk şifrelemesi kullan ve o programın bu klasöre erişimini kapat.
@@ -92,14 +109,14 @@ Sonuç satırların geliş sırasına bağlı değildir; klasörü paylaşan iki
 
 ## Ölçüm
 
-En çok 760 uydurma Türkçe not ve arama yazılırken kullanılmamış 303 soru (`closed` ve `last` setleri), 27 Aralık 2026'da gerçek bir mesajın geçtiği kancadan geçirilerek soruldu.
+En çok 760 uydurma Türkçe not ve aramayı ayarlarken kullanılmamış 303 soru (`closed` ve `last` setleri), 27 Aralık 2026'da gerçek bir mesajın geçtiği kancadan geçirilerek soruldu.
 
-| Mesaja kendiliğinden eklenen | OneMind 1.1 |
+| Mesaja kendiliğinden eklenen | OneMind 1.2 |
 |---|---|
-| doğru not ilk sırada | %69 |
-| doğru not ilk üçte | %76 |
-| not gerekmeyince susuyor | %79 |
-| eklenen yazı, karakter | 592 |
+| doğru not ilk sırada | %63 |
+| doğru not ilk üçte | %72 |
+| not gerekmeyince susuyor | %90 |
+| eklenen yazı, karakter | 529 |
 
 Soru setinin cevap ya da faydalı dediği not doğru sayılır. [`bench/turkish_search.py`](bench/turkish_search.py) ölçümü tekrarlar ve soruların nereden geldiğini söyler.
 

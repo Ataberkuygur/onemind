@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 from . import __version__, facts, store
+from .sync import computers, soon
 
 
 def setup(home, args) -> int:
@@ -79,11 +80,18 @@ def doctor(home, args) -> int:
             programs.append(f"  {name:<15}started OneMind: {tools}" + (f", hook ran: {came(f'{name}.hook')}" if name in HOOKED else ""))
             if tools != "never" and name in HOOKED and came(f"{name}.hook") == "never":
                 problems.append(f"{name} does not remember by itself yet: {clients.NEXT[name]}")
+    others = []
+    for host, entry in computers(home).items():
+        others.append(f"  {host:<15}same memory since {entry.get('last', 'never')}")
+        problems += [f"{host}: {entry['error']}"] if entry.get("error") else []
+        problems += [f"{host}, not copied: {note}" for note in entry.get("left", [])]
     print(f"onemind {__version__}\nfolder   {home.root}\nnotes    {len(everything)} "
           f"({len(brain.notes.hidden())} private)\nfacts    {len(claims)}"
           f"\nbackup   {newest.name + f' ({store.verify(newest)} files checked)' if newest else 'none yet'}"
           f"\nprivate  {'OPEN to the AI' if home.unlocked() else 'locked'}\nprograms, last time each")
     print("\n".join(programs) or "  none found")
+    if others:
+        print("other computers", *others, sep="\n")
     print("\n".join(f"  ! {p}" for p in problems[:20]) or "No problems found.")
     if len(problems) > 20:
         print(f"  ! and {len(problems) - 20} more")
@@ -129,6 +137,11 @@ def main(argv: list[str] | None = None) -> int:
     add("lock", "close private notes again")
     add("backup", "make a checked backup now")
     add("restore", "unpack a backup into an empty folder", (("file",), dict(type=Path)), (("target",), dict(type=Path)))
+    add("sync", "one memory on several computers: connect another one over SSH, or bring all that are connected up to date",
+        (("host",), dict(nargs="?", default="", help="as you would give it to ssh, such as anna@192.168.1.20")),
+        (("--stop",), dict(action="store_true", help="disconnect; every computer keeps what it has")),
+        (("--quiet",), dict(action="store_true", help=argparse.SUPPRESS)))
+    add("peer", "started by `onemind sync` on another computer")
     add("doctor", "check that everything is in order")
     add("serve", "MCP server (started by your AI program)", (("--client",), dict(default="", help="the program that starts it")))
     add("hook", "started by Claude Code and Codex", (("program",), dict()))
@@ -145,6 +158,9 @@ def main(argv: list[str] | None = None) -> int:
     home = store.Home(new=args.job in {"setup", "remove"})
     if job := {"setup": setup, "remove": remove, "doctor": doctor}.get(args.job):
         return int(job(home, args) or 0)
+    if args.job in {"sync", "peer"}:
+        from . import sync
+        return sync.peer(home) or 0 if args.job == "peer" else sync.sync(home, args.host, args.stop, args.quiet)
     if args.job == "serve":
         from .server import serve
         serve(home, args.client)
@@ -164,11 +180,13 @@ def main(argv: list[str] | None = None) -> int:
     elif args.job == "import":
         from .importer import run
         print(run(home, args.file))
+        soon(home)
     else:
         from .brain import Brain
         brain = Brain(home)
         if args.job == "add":
             print("Saved:", brain.capture(" ".join(args.text), f"command line, {dt.date.today()}"))
+            soon(home)
         elif args.job == "search":
             show(brain.search(" ".join(args.query), history=args.history))
         elif args.job == "facts":

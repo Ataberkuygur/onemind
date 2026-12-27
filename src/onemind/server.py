@@ -11,6 +11,7 @@ from mcp.types import ToolAnnotations
 from . import facts, store
 from .brain import Brain, fact_line
 from .hooks import HOOKED
+from .sync import soon
 
 INSTRUCTIONS = """OneMind is the user's memory: Markdown notes, and facts that carry who said them, when, and what they replaced.
 Call get_context once when a conversation starts, unless a text that begins with "OneMind, the user's own notes" is already
@@ -46,7 +47,10 @@ def build(brain: Brain | None = None) -> FastMCP:
                 try:
                     brain.home.create()  # says so when the folder is gone
                     _backup(brain.home)
-                    return function(*args, **kwargs)
+                    answer = function(*args, **kwargs)
+                    if writes:
+                        soon(brain.home)
+                    return answer
                 except (ValueError, KeyError, OSError) as error:
                     raise ToolError(str(error.args[0] if isinstance(error, KeyError) else error)) from error
             hints = ToolAnnotations(readOnlyHint=not writes, destructiveHint=False, openWorldHint=False)

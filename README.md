@@ -19,6 +19,7 @@ A plain memory keeps the latest text. OneMind keeps the evidence. A guess of the
 - **Every fact has a source.** You said it, you decided it, it was read in a file, or the AI guessed it. The old value stays as history.
 - **Your words are checked.** In Claude Code and Codex, a quote stored as yours is looked up in what you really typed. If it is not there, the fact is marked and counts as a guess.
 - **One memory for all your programs.** Claude Code, Codex, Claude Desktop, Cursor, or any other MCP client.
+- **One memory on all your computers.** `onemind sync other-computer`, once. From then on they keep each other up to date, directly, without a cloud.
 - **Speaks by itself, and only when needed.** In Claude Code and Codex, name a project and the AI gets what holds in it, once per conversation. Any other message gets a note only when one clearly fits.
 - **Knows how you want things.** "Keep my mails short, start with Hi" opens every conversation in Claude Code and Codex; other programs get it when they ask OneMind.
 - **You have the last word.** `onemind web` shows what was saved today. Change it, take it back, or add a fact yourself. A guess stays out of focus until you confirm it.
@@ -59,6 +60,7 @@ To update, run the first command again with `--force`. On Windows, close the AI 
 | `onemind due` | open tasks due today or earlier |
 | `onemind import export.zip` | bring in conversations exported from ChatGPT or Claude; `onemind search --history` finds them |
 | `onemind unlock 15` / `onemind lock` | open private notes to the AI for 15 minutes / close them |
+| `onemind sync anna@192.168.1.20` | one memory on two computers, see below |
 | `onemind backup` | make a checked backup of notes and facts (not of attachments); one is made by itself on every day that an AI program uses OneMind |
 | `onemind restore backup.zip new-folder` | unpack one into an empty folder |
 | `onemind doctor` | check everything |
@@ -71,6 +73,21 @@ notes = "."               # read the whole folder
 unlabelled = "private"    # hide every note that has no `scope`
 ```
 
+## Several computers
+
+Install OneMind on both and run `onemind setup` on both. Then, on one of them, give the other as you would to `ssh`:
+
+```bash
+onemind sync anna@192.168.1.20
+```
+
+This makes both memories the same and remembers the other computer. Afterwards it happens in the background, a few seconds after your AI saves something and when you write to it. Do it from one computer for each of the others, and all share one memory. `onemind doctor` shows when it last worked, `onemind sync --stop` ends it.
+
+- It needs `ssh` to that computer without a password (a key). On the Mac turn on *Remote Login*, on Windows install *OpenSSH Server*. The files go from one computer to the other, encrypted, and nowhere else. If one is off, it catches up later.
+- The computer where you ran the command starts every sync. What is saved on the other one arrives when you next write to an AI here.
+- Facts from both sides are joined. If a note changed on both, both versions stay. A note deleted on one is moved to `deleted` in the backups folder of the other.
+- Private notes go along and stay locked there. Attachments and `onemind.toml` do not go along.
+
 ## How truth is decided
 
 1. A fact is a subject, a key and a value: `Poppy / price: 120 euros`.
@@ -78,11 +95,11 @@ unlabelled = "private"    # hide every note that has no `scope`
 3. Your words and decisions weigh most, then what was read in a source, then the AI's guesses and proposals.
 4. A newer value wins only if its source is at least as strong. Otherwise it is shown as not confirmed.
 
-The answer does not depend on the order in which the lines arrive, so two computers sharing the folder reach the same truth. Notes are plain files: if two computers change the same one at the same moment, your sync tool decides.
+The answer does not depend on the order in which the lines arrive, so all your computers reach the same truth.
 
 ## Privacy and limits
 
-- OneMind sends nothing anywhere. What your AI reads from it goes to that AI's provider, like the rest of your conversation.
+- OneMind sends nothing anywhere, except to your own computers if you connect them with `onemind sync`. What your AI reads from it goes to that AI's provider, like the rest of your conversation.
 - A note is private if it is in a folder called `private` (or `özel`), has the tag `#private` (or `#özel`), or has the line `private: true` at the top, before its text. If the top of a note cannot be read, it is treated as private.
 - Links on the disk (symlinks) inside the notes folder are not followed.
 - **The lock covers OneMind's own tools.** Your files are not encrypted. An AI program that may read any file or run any command on your computer can do what you can, including opening the folder. Use disk encryption, and deny that program access to the folder if this matters to you.
@@ -92,14 +109,14 @@ The answer does not depend on the order in which the lines arrive, so two comput
 
 ## Measured
 
-Up to 760 invented Turkish notes and 303 questions that were not used while building the search (the sets `closed` and `last`), asked through the hook that a real message goes through, on 27 December 2026.
+Up to 760 invented Turkish notes and 303 questions that were not used to tune the search (the sets `closed` and `last`), asked through the hook that a real message goes through, on 27 December 2026.
 
-| What is added to a message by itself | OneMind 1.1 |
+| What is added to a message by itself | OneMind 1.2 |
 |---|---|
-| right note first | 69% |
-| right note in the first three | 76% |
-| stays silent when no note is needed | 79% |
-| text added, characters | 592 |
+| right note first | 63% |
+| right note in the first three | 72% |
+| stays silent when no note is needed | 90% |
+| text added, characters | 529 |
 
 A note counts as right if the question set names it as the answer or as useful too. [`bench/turkish_search.py`](bench/turkish_search.py) repeats the measurement and says where the questions come from.
 

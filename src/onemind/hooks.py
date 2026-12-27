@@ -11,6 +11,7 @@ import sys
 from . import heard
 from .brain import Brain
 from .store import Home, digest, write
+from .sync import soon
 
 HOOKED = ("claude-code", "codex")
 SESSIONS = 20  # conversations remembered, for follow-up questions and to avoid sending a note twice
@@ -20,6 +21,7 @@ def answer(brain: Brain, event: dict, program: str = "claude-code") -> str:
     opening, id = event.get("hook_event_name") == "SessionStart", str(event.get("session_id") or "")
     prompt = "" if opening else str(event.get("prompt") or "").strip()
     brain.home.used(f"{program}.hook")
+    soon(brain.home, 60)  # what another computer saved is here before the next message
     if not opening:
         if not prompt or re.match(r"<[a-z]+([-_][a-z]+)+[\s>]", prompt):  # a message written by the program
             return ""

@@ -16,6 +16,7 @@ from . import facts
 from .brain import Brain
 from .notes import inboxed
 from .store import Conflict, Home, key, write
+from .sync import soon
 
 CHANGED = "This changed meanwhile; nothing was saved"
 
@@ -86,6 +87,7 @@ def handler(brain: Brain, token: str):
                 with lock:
                     if body is not None:
                         result = _post(brain, url.path, body)
+                        soon(brain.home)
                     elif url.path == "/api/overview":
                         result = _overview(brain)
                     elif url.path == "/api/search":
