@@ -49,7 +49,7 @@ onemind setup
 
 ve başka birine sor: "Papatya kaç euro?" Hangi programın hafızaya gerçekten geldiğini ve ne zaman geldiğini `onemind doctor` gösterir.
 
-Güncellemek için ilk komutu `--force` ekleyerek yeniden çalıştır. Windows'ta önce yapay zekâ programlarını kapat: açık olan eski dosyaları tutar ve kurulum yarıda kalır.
+Güncellemek için `onemind update` yaz. Yapay zekâ programların açık kalabilir; her biri yeni sürümü bir sonraki açılışında kullanır. 1.3.0 ve öncesi bu komutu bilmez: bir kereliğine yapay zekâ programlarını kapat ve ilk komutu `--force` ekleyerek yeniden çalıştır.
 
 ## Komutlar
 
@@ -67,6 +67,7 @@ Güncellemek için ilk komutu `--force` ekleyerek yeniden çalıştır. Windows'
 | `onemind backup` | not ve bilgilerin denetlenmiş yedeğini al (ekler hariç); bir yapay zekâ programının OneMind'ı kullandığı her gün bir tane kendiliğinden alınır |
 | `onemind restore yedek.zip yeni-klasör` | yedeği boş bir klasöre aç |
 | `onemind doctor` | her şeyi kontrol et |
+| `onemind update` | en yeni sürümü kur |
 | `onemind remove` | programlardan ayır; notların kalır |
 
 Başka bir klasör, örneğin Obsidian kasan için: `onemind --home /klasörün/yolu setup`. Yapay zekâ programların artık orayı kullanır; terminalde de aynı `--home`u yaz ya da `ONEMIND_HOME`u ayarla. Notlar içindeki `notes` klasöründe durur, ya da `onemind.toml` ile seçtiğin yerde:

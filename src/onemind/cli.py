@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -11,12 +12,14 @@ from pathlib import Path
 from . import __version__, facts, store
 from .sync import computers, soon
 
+SOURCE = "git+https://github.com/Ataberkuygur/onemind"
+
 
 def setup(home, args) -> int:
     from . import clients
     from .brain import Brain
     if "archive-v" in sys.executable:  # uvx: the programs would be sent to a copy that uv may delete any day
-        raise ValueError("install it first: uv tool install git+https://github.com/Ataberkuygur/onemind, then onemind setup")
+        raise ValueError(f"install it first: uv tool install {SOURCE}, then onemind setup")
     home.create()
     brain = Brain(home)
     brain.index()
@@ -98,6 +101,19 @@ def doctor(home, args) -> int:
     return bool(problems)
 
 
+def update(source: str) -> None:
+    """In place. `uv tool install --force` deletes the folder first, and Windows stops that halfway while an AI program has OneMind open."""
+    if not (Path(sys.prefix) / "uv-receipt.toml").exists():
+        raise ValueError("this copy was not installed with `uv tool install`; update it the way you installed it")
+    if not (uv := shutil.which("uv")):
+        raise ValueError("the uv command was not found")
+    # cwd: a project in the current folder may have uv settings of its own
+    if subprocess.run([uv, "pip", "install", "--python", sys.executable, "--reinstall-package", "onemind", source], cwd=sys.prefix).returncode:
+        raise ValueError("the update did not work; the reason is above")
+    subprocess.run([sys.executable, "-P", "-m", "onemind", "--version"])
+    print("Updated. An AI program that is open now uses the new version after its next start.")
+
+
 def show(rows) -> None:
     from .brain import fact_line
     for row in rows:
@@ -142,6 +158,8 @@ def main(argv: list[str] | None = None) -> int:
         (("--stop",), dict(action="store_true", help="disconnect; every computer keeps what it has")),
         (("--quiet",), dict(action="store_true", help=argparse.SUPPRESS)))
     add("peer", "started by `onemind sync` on another computer")
+    add("update", "install the newest version; your AI programs may stay open",
+        (("source",), dict(nargs="?", default=SOURCE, help=argparse.SUPPRESS)))
     add("doctor", "check that everything is in order")
     add("serve", "MCP server (started by your AI program)", (("--client",), dict(default="", help="the program that starts it")))
     add("hook", "started by Claude Code and Codex", (("program",), dict()))
@@ -151,6 +169,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.job == "hook":
         from . import hooks
         hooks.main(args.program)
+        return 0
+    if args.job == "update":
+        update(args.source)
         return 0
     if args.job == "restore":
         print(f"{store.restore(args.file, args.target)} files restored to {args.target}")

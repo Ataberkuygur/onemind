@@ -86,3 +86,20 @@ def test_a_project_cannot_put_its_own_modules_in_our_place(home, tmp_path):
     (tmp_path / "onemind.py").write_text("raise SystemExit(9)")
     (tmp_path / "yaml.py").write_text("raise SystemExit(9)")
     assert subprocess.run(clients.command(home, "due"), cwd=tmp_path, capture_output=True).returncode == 0
+
+
+def test_an_update_replaces_only_onemind_and_only_in_its_own_place(home, tmp_path, monkeypatch, capsys):
+    from onemind import cli
+    calls = []
+    monkeypatch.setattr(cli.sys, "prefix", str(tmp_path))
+    monkeypatch.setattr(cli.shutil, "which", lambda name: name)
+    monkeypatch.setattr(cli.subprocess, "run", lambda words, **_: calls.append(words) or subprocess.CompletedProcess(words, len(calls) == 3))
+    with pytest.raises(ValueError, match="not installed with"):  # a development copy, or one of uvx
+        cli.main(["update"])
+    assert not calls
+    (tmp_path / "uv-receipt.toml").touch()
+    assert cli.main(["update"]) == 0 and "Updated" in capsys.readouterr().out
+    assert calls[0] == ["uv", "pip", "install", "--python", cli.sys.executable, "--reinstall-package", "onemind", cli.SOURCE]
+    with pytest.raises(ValueError, match="did not work"):
+        cli.main(["update"])
+    assert "Updated" not in capsys.readouterr().out

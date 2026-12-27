@@ -49,7 +49,7 @@ onemind setup
 
 and ask another one: "What does Poppy cost?" `onemind doctor` shows which program really came to the memory, and when.
 
-To update, run the first command again with `--force`. On Windows, close the AI programs first: an open one keeps the old files in use, and the install stops halfway.
+To update, run `onemind update`. Your AI programs may stay open; each uses the new version after its next start. Version 1.3.0 and older do not know this command: close the AI programs and run the first command again with `--force`, once.
 
 ## Commands
 
@@ -67,6 +67,7 @@ To update, run the first command again with `--force`. On Windows, close the AI 
 | `onemind backup` | make a checked backup of notes and facts (not of attachments); one is made by itself on every day that an AI program uses OneMind |
 | `onemind restore backup.zip new-folder` | unpack one into an empty folder |
 | `onemind doctor` | check everything |
+| `onemind update` | install the newest version |
 | `onemind remove` | disconnect the programs; your notes stay |
 
 Use another folder, such as an Obsidian vault, with `onemind --home /path/to/folder setup`. Your AI programs then use it; in the terminal give the same `--home`, or set `ONEMIND_HOME`. Notes live in its `notes` folder, or in the one named in `onemind.toml`:

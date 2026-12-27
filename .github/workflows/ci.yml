@@ -30,3 +30,15 @@ jobs:
           uvx --from ./dist/*.whl onemind --home memory backup
           uvx --from ./dist/*.whl onemind --home memory doctor
         shell: bash
+      - name: An update works while an AI program has OneMind open
+        run: |
+          uv tool install ./dist/*.whl
+          onemind="$(uv tool dir --bin)/onemind"
+          tail -f /dev/null | "$onemind" --home memory serve &
+          server=$!
+          sleep 5
+          "$onemind" update "$(uv run python -c 'import glob, os; print(os.path.abspath(glob.glob("dist/*.whl")[0]))')"
+          kill -0 $server
+          "$onemind" --home memory search hello | grep "hello from CI"
+          kill $(jobs -p)
+        shell: bash
