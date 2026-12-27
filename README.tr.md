@@ -19,6 +19,9 @@ Sıradan bir hafıza son yazılanı tutar. OneMind kanıtı tutar. Yapay zekân�
 - **Her bilginin kaynağı var.** Sen söyledin, sen karar verdin, bir dosyada görüldü ya da yapay zekâ tahmin etti. Eski değer geçmişte durur.
 - **Sözün kontrol edilir.** Claude Code ve Codex'te senin sözün diye kaydedilen alıntı, gerçekten yazdıklarında aranır. Orada yoksa bilgi işaretlenir ve tahmin sayılır.
 - **Bütün programlarına tek hafıza.** Claude Code, Codex, Claude Desktop, Cursor ve MCP kullanan her program.
+- **Kaldığın yerden devam eder.** Yeni bir konuşmada, başka bir programda ya da başka bir bilgisayarda "devam et" de. Ne bitti, ne işe yaramadı, sırada ne var, bilir. Birden çok yarım iş varsa hangisi diye sorar.
+- **"Öyle yapma"dan ders çıkarır.** Önce düzeltir, sonra bundan böyle hep böyle mi olsun diye sorar. Evet dersen bütün programların bilir.
+- **Kararlarını hatırlatır.** Daha önce olmaz dediğin bir şeyi istersen, başlamadan önce söyler.
 - **Bütün bilgisayarlarında tek hafıza.** Bir kez `onemind sync öbür-bilgisayar`. Sonra birbirlerini doğrudan, bulutsuz güncel tutarlar.
 - **Kendiliğinden konuşur, gerekmedikçe susar.** Claude Code ve Codex'te bir projenin adını an, yapay zekâ onun güncel durumunu görür; konuşma başına bir kez. Diğer mesajlara ancak gerçekten uyan bir not varsa eklenir.
 - **Nasıl istediğini bilir.** "Maillerimi kısa yaz, Selam ile başla" dediysen bu, Claude Code ve Codex'te her konuşmanın başında durur; diğer programlar OneMind'a sorunca alır.
@@ -73,6 +76,21 @@ notes = "."               # bütün klasörü oku
 unlabelled = "private"    # `scope` yazmayan her notu gizle
 ```
 
+## Doğru anda yardım
+
+Claude Code ve Codex'te OneMind şu anları kollar ve yapay zekâya ne yapacağını söyler. "Bunu kaydet" demen gerekmez.
+
+| Ne zaman | Ne olur |
+|---|---|
+| "devam et" ya da "nerede kalmıştık" diye başlayınca | bu klasörün yarım işini sürdürür; birden çoksa hangisi diye sorar |
+| bırakınca ya da birkaç mesajda bir | yapay zekâ işin nerede kaldığını yazar |
+| çalışma biçimini düzeltince | sorar: bundan sonra hep böyle mi, yalnız burada mı, her yerde mi? |
+| karşı olduğunu söylediğin bir şeyi isteyince | önce bunu söyler, tarihiyle |
+| teşekkür ettiğinde, eskimiş bir iş varsa | günde en çok bir soru: bu hâlâ açık mı? |
+| aynı işi üçüncü kez anlatınca | tarif olarak saklamayı önerir. Sonra adını söylemen yeter |
+
+Bu anlarda, işin nerede kaldığı dışında hiçbir şey sen evet demeden kalıcı olmaz. Üçüncü anlatışı görebilmek için OneMind son 300 uzun mesajındaki kelimelerin kısa parmak izlerini bu bilgisayarda, hafıza klasörünün dışında tutar.
+
 ## Birden çok bilgisayar
 
 OneMind'ı ikisine de kur, ikisinde de `onemind setup` çalıştır. Sonra birinde, öbürünü `ssh`e yazdığın gibi yaz:
@@ -111,12 +129,12 @@ Sonuç satırların geliş sırasına bağlı değildir; bütün bilgisayarları
 
 En çok 760 uydurma Türkçe not ve aramayı ayarlarken kullanılmamış 303 soru (`closed` ve `last` setleri), 27 Aralık 2026'da gerçek bir mesajın geçtiği kancadan geçirilerek soruldu.
 
-| Mesaja kendiliğinden eklenen | OneMind 1.2 |
+| Mesaja kendiliğinden eklenen | OneMind 1.3 |
 |---|---|
 | doğru not ilk sırada | %63 |
 | doğru not ilk üçte | %72 |
 | not gerekmeyince susuyor | %90 |
-| eklenen yazı, karakter | 529 |
+| eklenen yazı, karakter | 562 |
 
 Soru setinin cevap ya da faydalı dediği not doğru sayılır. [`bench/turkish_search.py`](bench/turkish_search.py) ölçümü tekrarlar ve soruların nereden geldiğini söyler.
 

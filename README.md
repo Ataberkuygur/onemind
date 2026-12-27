@@ -19,6 +19,9 @@ A plain memory keeps the latest text. OneMind keeps the evidence. A guess of the
 - **Every fact has a source.** You said it, you decided it, it was read in a file, or the AI guessed it. The old value stays as history.
 - **Your words are checked.** In Claude Code and Codex, a quote stored as yours is looked up in what you really typed. If it is not there, the fact is marked and counts as a guess.
 - **One memory for all your programs.** Claude Code, Codex, Claude Desktop, Cursor, or any other MCP client.
+- **Goes on where you stopped.** Say "continue" in a new conversation, in another program or on another computer. It knows what is done, what failed and what comes next. If more than one thing is open, it asks which.
+- **Learns from "not like that".** It puts it right, then asks whether that should hold from now on. After your yes every program knows.
+- **Holds you to your decisions.** Ask for something you once ruled out, and it tells you before it starts.
 - **One memory on all your computers.** `onemind sync other-computer`, once. From then on they keep each other up to date, directly, without a cloud.
 - **Speaks by itself, and only when needed.** In Claude Code and Codex, name a project and the AI gets what holds in it, once per conversation. Any other message gets a note only when one clearly fits.
 - **Knows how you want things.** "Keep my mails short, start with Hi" opens every conversation in Claude Code and Codex; other programs get it when they ask OneMind.
@@ -73,6 +76,21 @@ notes = "."               # read the whole folder
 unlabelled = "private"    # hide every note that has no `scope`
 ```
 
+## Help at the right moment
+
+In Claude Code and Codex, OneMind watches for these moments and tells the AI what to do. You never have to say "save this".
+
+| When | What happens |
+|---|---|
+| you begin with "continue" or "where were we" | it takes up the unfinished work of this folder; if several are open, it asks which one |
+| you stop, or every few messages | the AI writes down where the work stands |
+| you correct how it works | it asks: from now on, only here or everywhere? |
+| you ask for what you have decided against | it says so first, with the date |
+| you say thanks and something is long overdue | one question, once a day at most: is this still open? |
+| you explain the same work for the third time | it offers to keep it as a recipe. After that the name is enough |
+
+Nothing becomes lasting in these moments without your yes, except the note on where work stands. To see a third explanation, OneMind keeps short fingerprints of the words of your last 300 longer messages on this computer, outside the memory folder.
+
 ## Several computers
 
 Install OneMind on both and run `onemind setup` on both. Then, on one of them, give the other as you would to `ssh`:
@@ -111,12 +129,12 @@ The answer does not depend on the order in which the lines arrive, so all your c
 
 Up to 760 invented Turkish notes and 303 questions that were not used to tune the search (the sets `closed` and `last`), asked through the hook that a real message goes through, on 27 December 2026.
 
-| What is added to a message by itself | OneMind 1.2 |
+| What is added to a message by itself | OneMind 1.3 |
 |---|---|
 | right note first | 63% |
 | right note in the first three | 72% |
 | stays silent when no note is needed | 90% |
-| text added, characters | 529 |
+| text added, characters | 562 |
 
 A note counts as right if the question set names it as the answer or as useful too. [`bench/turkish_search.py`](bench/turkish_search.py) repeats the measurement and says where the questions come from.
 

@@ -1,0 +1,89 @@
+import datetime as dt
+
+import pytest
+
+from onemind import facts
+from onemind.brain import Brain
+from onemind.hooks import answer
+from onemind.moments import ENDED, GO_ON, LEAVING, WHERE, WRONG
+from onemind.store import key
+
+
+def say(home, prompt, session="s", folder="/code/poppy"):
+    return answer(Brain(home), {"hook_event_name": "UserPromptSubmit", "session_id": session, "prompt": prompt, "cwd": folder})
+
+
+def left(home, project, work, text="Done: a. Next: b", task="open"):
+    facts.record(home, project, f"left off: {work}", text, "observation", "written by codex while working", task=task)
+
+
+def test_continue_with_what(home):
+    assert "no unfinished work" in say(home, "devam et")
+    left(home, "Poppy", "ödeme sayfası", "Done: form. Next: iyzico testi")
+    left(home, "Koru", "logo")
+    here = say(home, "devam et", "a")
+    assert "Say in one line where it stopped" in here and "iyzico testi" in here and "Koru" not in here  # the folder tells which
+    many = say(home, "kaldığımız yerden devam edelim", "b", "/tmp")
+    assert "Ask in one short question which one" in many and "Koru" in many and "Poppy" in many
+    named = say(home, "koru'ya devam et", "c", "/tmp")
+    assert "Koru" in named and "Poppy" not in named
+    say(home, "merhaba", "d")
+    assert "unfinished" not in say(home, "devam et", "d")  # in the middle of a conversation it means the work at hand
+    left(home, "Poppy", "ödeme sayfası", "Done: all", "done")
+    left(home, "Koru", "logo", "Done: all", "done")
+    assert "no unfinished work" in say(home, "nerede kalmıştık", "d")
+
+
+def test_the_opening_shows_only_the_work_of_this_folder(home):
+    left(home, "Poppy", "ödeme sayfası")
+    left(home, "Koru", "logo")
+    text = Brain(home).session("/code/poppy")
+    assert "ödeme sayfası" in text and "logo" not in text
+
+
+def test_a_correction_is_asked_about_and_not_saved(home):
+    assert "lesson: <topic>" in say(home, "hayır öyle yapma, sana demiştim fiyatı elle yazma")
+    assert "lesson" not in say(home, "bundan sonra öyle yapma")  # this is a lasting wish already
+    assert facts.claims(home)[0] == []
+
+
+def test_one_question_a_day_about_old_tasks(home):
+    old = (dt.date.today() - dt.timedelta(days=20)).isoformat()
+    facts.record(home, "Koru", "logo", "çizilecek", "user", "sohbet", old, task="open")
+    facts.record(home, "Poppy", "fatura", "gönderilecek", "user", "sohbet", old, task="open")
+    text = say(home, "teşekkürler, süper oldu")
+    assert "still open?" in text and "fatura" in text and "logo" not in text  # the project of this folder first
+    assert "still open?" not in say(home, "eyvallah", "t")
+
+
+def test_the_third_explanation_becomes_a_recipe(home):
+    one = "Haftalık raporu hazırla: satış tablosundan toplamı al, geçen haftayla karşılaştır, üç madde yaz, sonuna Selin için teşekkür ekle"
+    two = "şu haftalık rapor lazım yine, satış tablosundaki toplamı geçen haftayla karşılaştırıp üç madde yaz sonunda Selin'e teşekkür et"
+    three = "rapor zamanı: satış tablosuna bak toplamı çıkar, geçen hafta ile karşılaştır, üç madde olsun, Selin'e de teşekkür yaz haftalık işte"
+    assert "recipe" not in say(home, one, "1") + say(home, two, "2") + say(home, one, "2")
+    assert "third time" in say(home, three, "3")
+    assert "third time" not in say(home, three + " lütfen", "4")  # asked once
+    for n in range(5):  # a scheduled task sends the same words every day
+        assert "third time" not in say(home, "Depoyu aç, testleri çalıştır, sonuçları günlüğe yaz, bozuk olanları düzelt, sonra özetle ve bitir", f"r{n}")
+    Brain(home).notes.add("Haftalık rapor", "1. Satış tablosu 2. Üç madde", "user", "sohbet", folder="recipes")
+    assert "Üç madde" in say(home, "haftalık raporu yap", "5") and "- Haftalık rapor" in Brain(home).session("")
+
+
+def test_where_the_work_stands_is_asked_for_every_few_messages(home):
+    said = [bool("leave_off" in say(home, f"şunu değiştir {n}")) for n in range(1, 17)]
+    assert [n for n, x in enumerate(said, 1) if x] == [8, 16]
+    assert "leave_off" in say(home, "bugünlük bu kadar", "x")
+
+
+@pytest.mark.parametrize("text", ["devam eden işler listesi nerede", "bu kod sonsuza kadar continue diyor mu", "faturayı bitirdim mi", "same day delivery nasıl yazılır",
+                                  "mobilde menü taşıyor, düzelt", "bana bir mail yaz"])
+def test_ordinary_messages_are_left_alone(home, text):
+    left(home, "Koru", "logo")
+    say(home, "merhaba")
+    assert say(home, text) == ""
+
+
+def test_the_signs():
+    for sign, texts in {GO_ON: ["Devam edelim", "continue"], WHERE: ["kaldığımız yerden", "Nerede kalmıştık?", "where were we"], LEAVING: ["yarın devam ederiz"],
+                        ENDED: ["Teşekkürler!", "eline sağlık"], WRONG: ["Öyle değil ya", "kaç kere söyledim", "not like that", "I already told you"]}.items():
+        assert all(sign.search(key(t)) for t in texts), (sign.pattern[:30], texts)

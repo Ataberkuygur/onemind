@@ -14,7 +14,7 @@ def test_finished_work_does_not_bury_what_holds(home):
     facts.record(home, "Koru", "price", "30 euros", "proposal", "idea")
     facts.record(home, "Korular", "price", "9 euros", "decision", "chat")
     text = Brain(home).session("/work/koru-site")
-    assert "40 euros" in text and "30 euros" not in text and "sent and read" not in text and "Korular" not in text and len(text) < 900
+    assert "40 euros" in text and "30 euros" not in text and "sent and read" not in text and "Korular" not in text and len(text) < 1200
 
 
 def test_wishes_open_every_conversation(home):

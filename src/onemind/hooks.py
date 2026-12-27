@@ -35,15 +35,17 @@ def answer(brain: Brain, event: dict, program: str = "claude-code") -> str:
             return json.loads(path.read_text("utf-8"))
         except (OSError, ValueError):
             return {}
+    folder, before = event.get("cwd") or "", read().get(id, {})
     if opening:  # also after the conversation was shortened, when what was sent before is gone
-        mine, text = {}, brain.session(event.get("cwd") or "")
+        mine, text = {k: before[k] for k in ("last", "count") if k in before}, brain.session(folder)
         sent = {digest(line.encode())[:12] for line in text.split("\n") if line.startswith("- ")}
     else:
-        mine = read().get(id, {})
+        mine = before
         text, sent = brain.for_prompt(prompt, mine.get("last"), set(mine.get("sent", [])))
+        text = "\n\n".join(filter(None, [text, brain.moment(prompt, not mine.get("last"), mine.get("count", 0) + 1, id, folder)]))
     with brain.home.lock():
         sessions = {k: v for k, v in read().items() if k != id}
-        sessions[id] = {"last": prompt[:500], "sent": [*mine.get("sent", []), *sorted(sent)][-100:]}
+        sessions[id] = {"last": prompt[:500] or mine.get("last", ""), "count": mine.get("count", 0) + (not opening), "sent": [*mine.get("sent", []), *sorted(sent)][-100:]}
         write(path, json.dumps(dict(list(sessions.items())[-SESSIONS:]), ensure_ascii=False).encode())
     return text
 
