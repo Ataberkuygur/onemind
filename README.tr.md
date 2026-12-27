@@ -92,14 +92,14 @@ Sonuç satırların geliş sırasına bağlı değildir; klasörü paylaşan iki
 
 ## Ölçüm
 
-700 uydurma Türkçe not ve arama yazılırken kullanılmamış 143 soru, 27 Aralık 2026'da gerçek bir mesajın geçtiği kancadan geçirilerek soruldu.
+En çok 760 uydurma Türkçe not ve arama yazılırken kullanılmamış 303 soru (`closed` ve `last` setleri), 27 Aralık 2026'da gerçek bir mesajın geçtiği kancadan geçirilerek soruldu.
 
-| Mesaja kendiliğinden eklenen | OneMind 1.0 |
+| Mesaja kendiliğinden eklenen | OneMind 1.1 |
 |---|---|
-| doğru not ilk sırada | %66 |
-| doğru not ilk üçte | %72 |
-| not gerekmeyince susuyor | %69 |
-| eklenen yazı, karakter | 1.047 |
+| doğru not ilk sırada | %69 |
+| doğru not ilk üçte | %76 |
+| not gerekmeyince susuyor | %79 |
+| eklenen yazı, karakter | 592 |
 
 Soru setinin cevap ya da faydalı dediği not doğru sayılır. [`bench/turkish_search.py`](bench/turkish_search.py) ölçümü tekrarlar ve soruların nereden geldiğini söyler.
 

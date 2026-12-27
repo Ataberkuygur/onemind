@@ -1,2 +1,2 @@
 """OneMind: a second brain in plain files, shared by every AI client on this computer."""
-__version__ = "1.0.0"
+__version__ = "1.1.0"

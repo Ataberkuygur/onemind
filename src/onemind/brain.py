@@ -166,7 +166,7 @@ class Brain:
 
     def for_prompt(self, prompt: str, previous: str | None = None, skip: set[str] = frozenset()) -> tuple[str, set[str]]:
         """What fits this message well enough to be shown without being asked for; usually nothing."""
-        found = self.index().context(prompt, 4, lambda m: not m["superseded"] and not m["inbox"], previous=previous)
+        found = self.index().context(prompt, 3, lambda m: not m["superseded"] and not m["inbox"], previous=previous)
         parts = [f"- {row['text']}" if row["type"] == "fact" else
                  f"- Note {row['name']!r}{' › ' + row['heading'] if row['heading'] else ''} ({row['updated']}):\n{row['text']}"
                  for row in self._hits(found)]

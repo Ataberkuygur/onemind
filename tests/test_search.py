@@ -40,3 +40,20 @@ def test_stays_silent_when_nothing_fits(index, prompt):
 
 def test_a_removed_note_is_gone(index):
     assert index.sync(NOTES[1:]) == 1 and "old" not in ids(index.search("lastik basıncı"))
+
+
+def test_a_newer_note_about_the_same_thing_comes_along(tmp_path):
+    index = Index(":memory:")
+    index.sync([("before", "Papatya kursu", "Papatya kursu için buluşma yeri iskelenin önü. Herkes saat onda iskelede olsun.", {"updated": "2026-06-01"}),
+                ("after", "telefon", "Papatya'da artık barınağın yanında toplanıyoruz, eski yer kazılmış.", {"updated": "2026-08-01"}),
+                ("else", "Kombi", "Kombi basıncı 1,5 bar.", {"updated": "2026-09-01"}), *((f"n{i}", f"Not {i}", f"başka konu {i}", {}) for i in range(20))])
+    found = ids(index.context("papatya kursu buluşma yeri neresiydi"))
+    assert "before" in found and "after" in found and "else" not in found
+
+
+def test_general_questions_and_commands_need_no_note():
+    index = Index(":memory:")
+    index.sync([("server", "Sunucu", "Sunucu kararı: Hetzner seçtik, çünkü ucuz. Son yapılan yedek pazar günü.", {}), ("sky", "Gökyüzü", "Gökyüzü fotoğrafları için filtre aldık.", {}),
+                *((f"n{i}", f"Not {i}", f"başka konu {i}", {}) for i in range(20))])
+    assert index.context("son yaptığını geri al") == [] and index.context("gökyüzü neden mavi") == []
+    assert ids(index.context("sunucu için neden Hetzner seçmiştik"))[:1] == ["server"]

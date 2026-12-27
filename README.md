@@ -92,14 +92,14 @@ The answer does not depend on the order in which the lines arrive, so two comput
 
 ## Measured
 
-700 invented Turkish notes and 143 questions that were not used while building the search, asked through the hook that a real message goes through, on 27 December 2026.
+Up to 760 invented Turkish notes and 303 questions that were not used while building the search (the sets `closed` and `last`), asked through the hook that a real message goes through, on 27 December 2026.
 
-| What is added to a message by itself | OneMind 1.0 |
+| What is added to a message by itself | OneMind 1.1 |
 |---|---|
-| right note first | 66% |
-| right note in the first three | 72% |
-| stays silent when no note is needed | 69% |
-| text added, characters | 1,047 |
+| right note first | 69% |
+| right note in the first three | 76% |
+| stays silent when no note is needed | 79% |
+| text added, characters | 592 |
 
 A note counts as right if the question set names it as the answer or as useful too. [`bench/turkish_search.py`](bench/turkish_search.py) repeats the measurement and says where the questions come from.
 

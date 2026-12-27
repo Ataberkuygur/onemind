@@ -148,7 +148,7 @@ def alike(plain):
     return {o for w, group in _ALIKE[plain[:3]] if related(plain, w) >= 0.8 for o in group if o.translate(PLAIN) != w}
 
 
-# Signs in the prompt (without marks) and their weight in Index.fits(). Fitted by logistic regression on the 257 open questions.
+# Signs in the prompt (without marks) and their weight in Index.fits(). Fitted by logistic regression on 697 open questions.
 SIGNS = {name: re.compile(sign) for name, sign in dict(
     past=r"\b(neydi|kimdi|kacti|kactaydi|hangisiydi|nasildi|neresiydi|zamandi|m[iu]yd[iu]\w*|vardi|hani|kadardi)\b|"
          r"\w\w(m[iu]st[iu][kmn]?|yord[iu][kmn]?|[a-z][dt][iu]k)\b|\b(did we|did i|was|were|had)\b",
@@ -158,7 +158,12 @@ SIGNS = {name: re.compile(sign) for name, sign in dict(
          r"npm|pip|satir\w*|dosya\w*|file|parametre\w*|degisken\w*|async|null|array|dizi\w*|dongu\w*|loop|exception|lint|endpoint\w*|query|bug)\b",
     this=r"^(bunu|sunu|bir|(su|bu)(?! (ay|yil|sene|hafta|gun|aksam|gece|sabah|yaz|kis|sefer|donem)\b))\b|\b(bunu|sunu)\b",
     thanks=r"\b(tesekkur\w*|sag ?ol\w*|eyvallah|iyi (geceler|aksamlar|gunler)|kolay gelsin|hosca ?kal|gorusuruz|gunaydin|bravo|aferin|eline saglik|thanks|thank you|thx|"
-           r"cheers|bye|good night|mukemmel|super|harika|sahane|perfect|great|awesome|tamamdir|bosver\w*|neyse)\b").items()}
+           r"cheers|bye|good night|mukemmel|super|harika|sahane|perfect|great|awesome|tamamdir|bosver\w*|neyse)\b",
+    go=r"\b(uygula|devam|continue|go ahead|geri al|undo|kaydet|kapat|baslat|durdur|restart|run|calistir|sil|secenek\w*|son yaptig\w*|dur|bekle|onayla|ilerle|"
+       r"gonder|stop|start)\b",
+    ask=r"\b(ne|neydi|nerede|neresi|neresiydi|kim|kimdi|kac|kaca|kacti|hangi|hangisi|when|where|who|which|how much|how many|m[iu]y?d?[iu]?)\b",
+    general=r"\b(nedir|ne demek|neden|niye|nicin|why|what is|how do|how to|nasil (yapil|kurul|hesaplan|calis|ol)\w*|farki ne|hangi ulke\w*|baskent\w*|dunya\w*)\b"
+    ).items()}
 # Facts of record: a note answers these only when it holds the word or the shape of the answer.
 RECORDS = [(re.compile(asked), re.compile(held)) for asked, held in (
     (r"\bsoy(ad|isim)|surname|last name", r"soyad|surname"), (r"\bdogum (gun|tarih|yil)|birthday", r"dogum|birthday"),
@@ -166,7 +171,7 @@ RECORDS = [(re.compile(asked), re.compile(held)) for asked, held in (
     (r"\bplaka|license plate", r"plaka|\b\d\d [a-z]{1,3} \d\d"), (r"\b(sifre|parola|password|pin kod)", r"sifre|parola|password|\bpin\b"),
     (r"\biban", r"\biban|\btr\d\d"), (r"\b(vergi|kimlik|tc|cip|pasaport|sicil|uye|musteri|police|seri) (no|numara)", r"\d{6}"),
     (r"\bkac yas|\byasi (kac|ne)|how old", r"\d+ yas|years old|\byas"), (r"\b(sokak|acik|tam) adres|street address", r"\b(sok|sokak|cad|cadde|mah|street|no)\b"))]
-WEIGHTS = dict(past=0.2, we=0.85, code=-0.9, this=-1.3, thanks=-1.5, record=-1.7, score=0.45, length=-0.5, matches=0.14)
+WEIGHTS = dict(past=0.3, we=0.7, code=-1.95, this=-1.3, thanks=-3.9, go=-1.6, ask=0.8, general=-2.5, score=1.85, length=-1.6, second=1.2, record=-2.6)
 
 
 def parts(body, size=700):
@@ -194,7 +199,8 @@ class Index:
     K, B, TITLE, HEAD, PROJECT = 1.6, 0.75, 2.0, 1.5, 1.2  # BM25, and what a word in the title, heading or project name counts
     POWER, COVER, VERB, SYNONYM, OTHER_MARKS = 1.2, 2.0, 0.35, 0.5, 0.3
     PREVIOUS, OLD, NEW, UNDATED = 0.6, 0.5, 0.15, 0.4
-    SURE, TAIL = -0.25, 0.5  # context(): what the best note needs, and what the others need of the best score
+    SURE, TAIL = -0.4, 0.6  # context(): what the best note needs, and what the others need of the best score
+    CHANGED, SUBJECT = 0.2, 0.75  # what a newer note needs of the best score, and of its most telling word
 
     def __init__(self, path):
         self.db, self.seen, self.lock = sqlite3.connect(path, check_same_thread=False), None, threading.RLock()
@@ -376,7 +382,8 @@ class Index:
             return self._read(self._open(self.rank(query, previous, project)[0], filter, private)[:limit])
 
     def context(self, query, limit=5, filter=None, private=False, previous=None, project=None):
-        """Notes to put before the model unasked: nothing when none fits, or when what fits best is private."""
+        """Notes to put before the model unasked: nothing when none fits, or when what fits best is private.
+        A decision may have changed: a newer note about the same thing comes along even when it fits less well."""
         with self._snapshot():
             if SIGNS["thanks"].search(lower(query).translate(PLAIN)):
                 previous = None
@@ -384,7 +391,17 @@ class Index:
             best = self._open(ranked, filter, private)
             if not best or not private and self.notes[ranked[0][1]][2].get("private") or self.fits(query, best[0], hits, weights) < self.SURE:
                 return []
-            return self._read([r for r in best[:limit] if r[0] >= best[0][0] * self.TAIL])
+            top = best[0]
+            shown = [r for r in best[:limit] if r[0] >= top[0] * self.TAIL]
+            if not any(self._newer(r, top) for r in shown):
+                told = {i: r * weights[i] for i, r in hits.get(top[2], {}).items()}
+                least = max(told.values(), default=0) * self.SUBJECT
+                shown += [r for r in best if self._newer(r, top) and r[0] >= top[0] * self.CHANGED and any(
+                    min(told[i], hits[r[2]].get(i, 0) * weights[i]) >= least for i in told)][:1]
+            return self._read(shown)
+
+    def _newer(self, one, other):
+        return (self.notes[one[1]][2].get("updated") or "") > (self.notes[other[1]][2].get("updated") or "")
 
     def _open(self, ranked, filter, private):
         meta = {n: self.notes[n][2] for s, n, p in ranked}
@@ -399,8 +416,10 @@ class Index:
         once = math.log(1 + (len(self.notes) - 0.5) / 1.5) ** self.POWER  # the weight of a word that one note has
         held = lower(" ".join(self._read([best])[0][2:])).translate(PLAIN)
         records = [shape for asked, shape in RECORDS if asked.search(text)]
-        return dict({k: min(2 if k in ("code", "past") else 1, sum(1 for _ in sign.finditer(text))) for k, sign in SIGNS.items()},
-                    score=min(s / once, 9), length=math.log(1 + len(words(query))), matches=sum(r * weights[i] > once / 9 for i, r in hits.get(p, {}).items()),
+        out = {k: min(2 if k in ("code", "past") else 1, sum(1 for _ in sign.finditer(text))) for k, sign in SIGNS.items()}
+        out["general"] *= not (out["we"] or out["past"])  # 'why did we choose it' is for the notes, 'why is the sky blue' is not
+        strong = sorted((r * weights[i] / once for i, r in hits.get(p, {}).items()), reverse=True)
+        return dict(out, score=min(s / once, 9), length=math.log(1 + len(words(query))), second=strong[1] if len(strong) > 1 else 0,
                     record=bool(records) and not any(r.search(held) for r in records))
 
     def fits(self, query, best, hits, weights):
