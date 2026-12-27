@@ -45,6 +45,8 @@ onemind setup
 
 ve başka birine sor: "Papatya kaç euro?" Hangi programın hafızaya gerçekten geldiğini ve ne zaman geldiğini `onemind doctor` gösterir.
 
+Güncellemek için ilk komutu `--force` ekleyerek yeniden çalıştır. Windows'ta önce yapay zekâ programlarını kapat: açık olan eski dosyaları tutar ve kurulum yarıda kalır.
+
 ## Komutlar
 
 | | |

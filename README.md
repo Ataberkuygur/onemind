@@ -45,6 +45,8 @@ onemind setup
 
 and ask another one: "What does Poppy cost?" `onemind doctor` shows which program really came to the memory, and when.
 
+To update, run the first command again with `--force`. On Windows, close the AI programs first: an open one keeps the old files in use, and the install stops halfway.
+
 ## Commands
 
 | | |
