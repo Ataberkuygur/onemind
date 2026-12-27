@@ -20,7 +20,7 @@ Sıradan bir hafıza son yazılanı tutar. OneMind kanıtı tutar. Yapay zekân�
 - **Sözün kontrol edilir.** Claude Code ve Codex'te senin sözün diye kaydedilen alıntı, gerçekten yazdıklarında aranır. Orada yoksa bilgi işaretlenir ve tahmin sayılır.
 - **Bütün programlarına tek hafıza.** Claude Code, Codex, Claude Desktop, Cursor ve MCP kullanan her program.
 - **Kaldığın yerden devam eder.** Yeni bir konuşmada, başka bir programda ya da başka bir bilgisayarda "devam et" de. Ne bitti, ne işe yaramadı, sırada ne var, bilir. Birden çok yarım iş varsa hangisi diye sorar.
-- **Devir metni yazdırmaz.** Fazla uzayan pencereyi kapat, yenisini aç, "logoya devam et" de. O konuşmayı bulur, yarıda kesilmiş olsa bile; içinde söylenen ya da görünen her ayrıntıyı da.
+- **Devir metni yazdırmaz.** Fazla uzayan pencereyi kapat, yenisini aç, "logoya devam et" de. O konuşmayı bulur, yarıda kesilmiş olsa bile; kaybolan ayrıntıyı da konuşmanın aslında arar.
 - **Açık konuşmalar güncel kalır.** Codex'te bir fiyatı değiştir; sabahtan beri açık duran Claude penceresi bir sonraki mesajında bunu bilir.
 - **"Öyle yapma"dan ders çıkarır.** Önce düzeltir, sonra bundan böyle hep böyle mi olsun diye sorar. Evet dersen bütün programların bilir.
 - **Kararlarını hatırlatır.** Daha önce olmaz dediğin bir şeyi istersen, başlamadan önce söyler.

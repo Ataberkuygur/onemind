@@ -19,7 +19,9 @@ LONG, LIKE, SAME, KEPT = 10, 0.25, 0.95, 300  # an explanation: its words, how a
 
 GO_ON = re.compile(r"^(\w+ )?devam$|\b(devam (et|ed)\w*|continue|carry on|go on|keep going)\b")
 WHERE = re.compile(r"\b(kaldig\w+ yer\w*|nerede kal(mis|di)\w*|where (were|did) (we|i)\b.*|where (we|i) left off)")
-FILL = set("lutfen hadi haydi tamam evet simdi buradan oradan isi ise isine isle ilgili hakkinda please work with this that the".split())  # says nothing about which work
+FILL = set("lutfen hadi haydi tamam evet simdi buradan oradan isi ise isine isle ilgili hakkinda please work with this that the "
+           "nin nun den dan ten tan nde nda yle yla deki daki teki taki".split())  # says nothing about which work
+KIND = re.compile(r"(video|proje|sohbet|konusma|pencere|oturum|project|conversation|session|chat|window)\w{0,6}")  # nor does this, beside a name
 LEAVING = re.compile(r"\b(bugunluk (bu kadar|yeter)|(yarin|sonra|aksama?) (devam|bakariz|hallederiz)|mola ver\w*|kapatiyorum|cikiyorum|"
                      r"(that is|that s|thats) (it|all) for (today|now)|(go on|continue) (tomorrow|later)|call it a day)\b")
 ENDED = re.compile(r"\b(tesekkur\w*|sag ?ol\w*|eyvallah|eline saglik|bitti|bugunluk (bu kadar|yeter)|(super|harika|guzel) oldu|thanks?( you)?|thx|perfect|all done)\b")
@@ -34,25 +36,35 @@ def stopped(rows: list[dict]) -> list[dict]:
     return sorted(left, key=facts._order, reverse=True)
 
 
-def go_on(rows: list[dict], said: str, first: bool, here, talks=lambda words: []) -> str:
+def _named(said: str) -> set[str]:
+    return {w for w in GO_ON.sub(" ", WHERE.sub(" ", said)).split() if len(w) > 2 and w not in STOP_PLAIN and w not in FILL and not KIND.fullmatch(w)}
+
+
+def bare(prompt: str) -> bool:
+    """'Continue' and no more: that is no name for a conversation."""
+    said = " ".join(re.findall(r"\w+", key(prompt)))
+    return len(said.split()) <= 12 and bool(GO_ON.search(said) or WHERE.search(said)) and not _named(said)
+
+
+def go_on(rows: list[dict], said: str, here, talks=lambda words: []) -> str:
     """'Continue' at the beginning of a conversation: with what? In the middle of one it means the work at hand.
     Many people keep a conversation for each job, so this never guesses: one that is named or the only one here, or a question."""
-    if len(said.split()) > 12 or not (WHERE.search(said) or first and GO_ON.search(said)):
-        return ""
-    named = {w for w in GO_ON.sub(" ", WHERE.sub(" ", said)).split() if len(w) > 2 and w not in STOP_PLAIN and w not in FILL}
+    named = _named(said)
     choices = [(here(c, said), f"- {c['subject']} / {c['key'][len(LEFT):].strip(' :')} ({c['recorded_at'][:16].replace('T', ' ')} UTC, {c['source']}): {c['value']}", "note") for c in stopped(rows)]
     choices += [(t["fits"], f"- the conversation \"{t['title']}\" (last used {dt.datetime.fromtimestamp(t['used']):%d %B %H:%M}{', perhaps still open in another window' if t['open'] else ''}; its files: {t['folder']}; id {t['id']})", "talk")
                 for t in talks(named)]
     if not choices:
         return "OneMind knows of no unfinished work. If it is not clear what the user wants to go on with, ask."
     best = max(fits for fits, _, _ in choices)
-    notes, spoken = ([line for fits, line, kind in choices if fits == best and kind == k] for k in ("note", "talk"))
+    unknown = named and best < 2  # they named something, and nothing here has that name
+    notes, spoken = ([line for fits, line, kind in choices if (unknown or fits == best) and kind == k] for k in ("note", "talk"))
     lines = "\n".join([*notes[:4], *spoken[:5]])
     get = "call recall with conversation=<its id> and no query to see where it stopped" if spoken else ""
-    if best and len(notes) < 2 and len(spoken) < 2 and not (named and best < 2):
+    if best and len(notes) < 2 and len(spoken) < 2 and not unknown:
         return (f"The user wants to go on with this{f'; first {get}' if get else ''}. Say in one line what it is and where it stopped, look whether that still holds, "
-                f"and do the next step:\n{lines}")
-    return ("The user wants to go on, and it is not certain with what. Do nothing yet and do not choose for them: ask in one short question which one, in plain words, by name, "
+                f"and do the next step, unless they ask for something else:\n{lines}")
+    said = ("Nothing on this computer has the name that the user gave. Say so in one line; it may be on another computer or in another program, where they can go on with it. " if unknown else "")
+    return (f"The user wants to go on, and it is not certain with what. Do nothing yet and do not choose for them. {said}Ask in one short question which one, in plain words, by name, "
             f"without ids and folders, the most likely first (the same work may stand here twice; name it once).{f' When they have answered, {get}.' if get else ''}\n{lines}")
 
 
@@ -131,5 +143,8 @@ def stand(said: str, count: int) -> str:
 def look(home: Home, rows: list[dict], prompt: str, first: bool, count: int, session: str, here, talks=lambda words: []) -> str:
     """At most one question to the user for one message; what they said now comes before what is old."""
     said = " ".join(re.findall(r"\w+", key(prompt)))
+    # 'Go on with Poppy. Change nothing, only tell me …': the sentence that says it, in a message that is no long text
+    asks = next((s for s in (" ".join(re.findall(r"\w+", key(p))) for p in re.split(r"[.!?;\n]+", prompt)) if len(s.split()) <= 12
+                 and (WHERE.search(s) or first and GO_ON.search(s))), "") if len(said.split()) <= 60 else ""
     known = recipe(home, said, session)  # looks at every message, also when something else is said about it
-    return "\n".join(filter(None, [go_on(rows, said, first, here, talks) or lesson(said) or known or tidy(home, rows, said, here), stand(said, count)]))
+    return "\n".join(filter(None, [(asks and go_on(rows, asks, here, talks)) or lesson(said) or known or tidy(home, rows, said, here), stand(said, count)]))

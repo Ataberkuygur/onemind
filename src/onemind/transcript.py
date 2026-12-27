@@ -7,10 +7,11 @@ import re
 import time
 from pathlib import Path
 
-from .search import Index
+from .search import PLAIN, STOP_PLAIN, Index, related
 from .store import Home, keep, key
 
 DAYS = 14  # how long a conversation is offered to go on with
+MOST = 500_000  # characters of a conversation that are indexed for one question: more takes minutes
 CUT = 12000  # characters kept of the output of a tool: its beginning and its end
 OURS = re.compile(r"onemind", re.I)  # what our own tools answered may be private and locked by now
 TYPED = re.compile(r"(^|[;&|(\n]|\s-l?c\s['\"]?)\s*(\S*/)?onemind\s+[a-z-]", re.I)  # and so may what the command `onemind search …` answered
@@ -34,12 +35,12 @@ def turns(path: Path) -> list[dict]:
     def add(who, text, at):
         if text.strip() and not (found and found[-1]["text"] == text):
             found.append({"n": len(found) + 1, "who": who, "text": text.strip(), "at": str(at or "")[:16].replace("T", " ")})
-    with open(path, encoding="utf-8", errors="replace") as file:
+    with open(path, "rb", 1 << 20) as file:  # a long conversation has hundreds of MB, most of it in lines that say nothing here
         for line in file:
-            if not line.startswith('{"') or '"type"' not in line:
+            if not line.startswith(b'{"') or b'"type"' not in line:
                 continue
             try:
-                e = json.loads(line)
+                e = json.loads(line.decode("utf-8", "replace"))
             except ValueError:
                 continue  # the last line may be half written
             item = (e.get("payload") or {}).get("item") if e.get("type") == "event_msg" else None
@@ -130,7 +131,8 @@ def title(path: str) -> str:
 
 
 def earlier(home: Home, program: str, session: str, folder: str, said: set[str]) -> list[dict]:
-    """The conversations that the user may want to go on with, the last ones first. fits: 2 it is named, 1 it was in this folder, 0 neither."""
+    """The conversations that the user may want to go on with, the last ones first. fits: 2 its name has every word the user said,
+    1 it was in this folder, 0 neither. That a word was once said in it is no more than a hint for the order."""
     try:
         taken = json.loads((home.state / "taken.json").read_text("utf-8"))
     except (OSError, ValueError):
@@ -142,12 +144,21 @@ def earlier(home: Home, program: str, session: str, folder: str, said: set[str])
         # one message is a question or an errand, not work to go on with; and what another conversation has taken over goes on there
         if id == session or row.get("count", 0) < 2 or now - used > DAYS * 86400 or used <= taken.get(id, 0):
             continue
-        name = row.get("title") or " ".join(row.get("first", "").split())[:80]
-        words = set(re.findall(r"\w+", key(f"{name} {row.get('first', '')} {row.get('last', '')} {Path(row.get('folder', '')).name}")))
-        hits = sum(any(w == x or min(len(w), len(x)) > 3 and (w.startswith(x) or x.startswith(w)) for x in words) for w in said)  # Poppy, Poppy'nin
-        found.append({"hits": hits, "id": id, "title": name, "folder": row.get("folder", ""), "used": used, "open": now - used < 600, "fits": int(_same(row.get("folder", ""), folder))})
-    most = max((t["hits"] for t in found), default=0)
-    return sorted((t | {"fits": 2} if most and t["hits"] == most else t for t in found), key=lambda t: -t["used"])
+        name = row.get("title") or " ".join(row.get("first", "").split())[:80] or Path(row.get("folder", "")).name
+
+        def hits(text: str) -> int:
+            words = re.findall(r"\w+", key(text))
+            return sum(any(w == x or len(x) > 2 and related(w, x) for x in words) for w in said)  # Poppy, Poppy'nin
+        sure, some = hits(f"{name} {Path(row.get('folder', '')).name}"), hits(f"{row.get('first', '')} {row.get('last', '')}")
+        found.append({"id": id, "title": name, "folder": row.get("folder", ""), "used": used, "open": now - used < 600, "like": (sure, some),
+                      "fits": 2 if said and sure == len(said) else int(_same(row.get("folder", ""), folder))})
+    return sorted(found, key=lambda t: (t["like"], t["used"]), reverse=True)
+
+
+def like(home: Home, query: str) -> list[dict]:
+    """Conversations of any folder that have a word of this in their name."""
+    said = {w for w in re.findall(r"\w+", key(query)) if len(w) > 2 and w not in STOP_PLAIN}
+    return [{"id": t["id"], "name": t["title"]} for t in earlier(home, home.listens, "", "", said) if t["like"][0]][:5]
 
 
 def take(home: Home, conversation: str, path: Path) -> list[dict]:
@@ -162,12 +173,31 @@ def take(home: Home, conversation: str, path: Path) -> list[dict]:
     return [t | {"conversation": conversation, "passage": _short(t["text"], 1500 if t["who"] in ("user", "ai") else 500)} for _, t in sorted(chosen.items())]
 
 
+def _likely(all_: dict[str, dict], query: str) -> dict[str, dict]:
+    """Of a very long conversation the turns that have the most words of the question, the last ones first, up to MOST characters."""
+    starts = {w[:4] for w in re.findall(r"\w+", query.lower().translate(PLAIN)) if len(w) > 1 and w not in STOP_PLAIN}
+    hits = {}
+    for id, t in all_.items():
+        text = t["text"].lower()
+        text = text if text.isascii() else text.translate(PLAIN)
+        if n := sum(s in text for s in starts):
+            hits[id] = n
+    chosen, left = set(), MOST
+    for id in sorted(reversed(hits), key=lambda id: -hits[id]):
+        if (left := left - len(all_[id]["text"])) < 0:
+            break
+        chosen.add(id)
+    return {id: t for id, t in all_.items() if id in chosen}
+
+
 def recall(paths: dict[str, Path], query: str, also: str = "", limit: int = 5) -> list[dict]:
     """The passages of these conversations that fit best, in the order they were said: a later one may correct an earlier one."""
     index, all_ = Index(":memory:"), {}
     for k, path in paths.items():
         for t in turns(path):
             all_[f"{k}:{t['n']}"] = t | {"conversation": k}
+    if sum(len(t["text"]) for t in all_.values()) > MOST:
+        all_ = _likely(all_, f"{query} {also}")
     index.sync((id, "", t["text"], dict(stamp=id, private=False, updated=t["at"][:10], superseded=False, project="", names="", inbox=False)) for id, t in all_.items())
     best: dict[str, tuple] = {}
     for text in filter(str.strip, (query, also)):

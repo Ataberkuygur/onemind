@@ -124,7 +124,8 @@ def build(brain: Brain | None = None) -> FastMCP:
             raise ValueError("Give a query, or the id of a conversation.")
         found = transcript.recall(paths, query, also, max(1, min(limit, 10))) if query.strip() else [t for id, path in paths.items() for t in transcript.take(brain.home, id, path)]
         return {"passages": [{"who": t["who"], "at": t["at"], "turn": t["n"], "conversation": t["conversation"], "text": t["passage"]} for t in found],
-                **({} if found else {"note": "Nothing found, or no conversation of this folder is kept on this computer."})}
+                **({} if found else {"note": "Nothing found, or no conversation of this folder is kept on this computer."}),
+                **({"other_conversations": others} if (others := [] if found or conversation else transcript.like(brain.home, query)) else {})}
 
     @tool(writes=True)
     def leave_off(project: str, work: str, done: str, next: str, failed: str = "", finished: bool = False) -> dict:

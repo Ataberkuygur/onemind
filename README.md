@@ -20,7 +20,7 @@ A plain memory keeps the latest text. OneMind keeps the evidence. A guess of the
 - **Your words are checked.** In Claude Code and Codex, a quote stored as yours is looked up in what you really typed. If it is not there, the fact is marked and counts as a guess.
 - **One memory for all your programs.** Claude Code, Codex, Claude Desktop, Cursor, or any other MCP client.
 - **Goes on where you stopped.** Say "continue" in a new conversation, in another program or on another computer. It knows what is done, what failed and what comes next. If more than one thing is open, it asks which.
-- **No handoffs.** Close a window that has grown too long, open a new one and say "go on with the logo". It finds that conversation, also one that was cut off in the middle, and any detail that was said or shown in it.
+- **No handoffs.** Close a window that has grown too long, open a new one and say "go on with the logo". It finds that conversation, also one that was cut off in the middle, and looks lost details up in its original.
 - **Open conversations stay up to date.** Change a price in Codex, and the Claude window that has been open since the morning knows it with your next message.
 - **Learns from "not like that".** It puts it right, then asks whether that should hold from now on. After your yes every program knows.
 - **Holds you to your decisions.** Ask for something you once ruled out, and it tells you before it starts.

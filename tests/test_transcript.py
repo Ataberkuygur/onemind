@@ -2,6 +2,7 @@ import json
 import os
 import time
 
+from onemind import transcript
 from onemind.brain import Brain
 from onemind.hooks import answer
 from onemind.server import build
@@ -141,3 +142,39 @@ def test_work_that_was_cut_off_shows_its_very_last_step(home, tmp_path):
                  said("assistant", {"type": "tool_use", "id": "1", "name": "Bash", "input": {"command": "export video2"}}))
     got = take(home, "abcdefgh", path)
     assert got[-1]["who"] == "action" and "video2" in got[-1]["passage"]  # begun, and no result: nobody knows whether it ended
+
+
+def test_a_word_that_was_only_said_there_does_not_choose_the_conversation(home, tmp_path):
+    brain = Brain(home)
+    work(brain, tmp_path, "aaaaaaaa-1", "Ada - Planlar", "/w/1", "Haftayı planla", "Koru işini yarına koy")
+    work(brain, tmp_path, "bbbbbbbb-1", "Ada - Sağlık", "/w/2", "Uykumu yaz", "Suyu da yaz")
+    text = ask(brain, "ada koru devam et", id="n1")
+    assert "Do nothing yet" in text and "Nothing on this computer has the name" in text and text.index("Planlar") < text.index("Sağlık")
+    assert "do the next step" in (text := ask(brain, "sağlığa devam et", id="n2")) and "Planlar" not in text
+    assert "do the next step" in ask(brain, "planlar konuşmasına devam et", id="n3")
+
+
+def test_continue_is_no_name(home, tmp_path):
+    brain = Brain(home)
+    path = write(tmp_path / "c.jsonl", said("user", words("x")))
+    for prompt in ("devam et", "Kapağı yeşil yap"):
+        answer(brain, {"hook_event_name": "UserPromptSubmit", "session_id": "aaaaaaaa-1", "cwd": "/w/1", "transcript_path": str(path), "prompt": prompt})
+    assert '"Kapağı yeşil yap"' in ask(brain, "devam et", id="n1")
+
+
+def test_go_on_in_a_longer_message(home, tmp_path):
+    brain = Brain(home)
+    work(brain, tmp_path, "aaaaaaaa-1", "Ada - Planlar", "/w/1", "Haftayı planla", "Koru işini yarına koy")
+    work(brain, tmp_path, "bbbbbbbb-1", "Ada - Sağlık", "/w/2", "Uykumu yaz", "Suyu da yaz")
+    text = ask(brain, "ada planlar'a devam et. Hiçbir şey yapma, yalnız nerede kaldığını üç kısa cümleyle söyle.", id="n1")
+    assert "do the next step, unless" in text and "Planlar" in text and "Sağlık" not in text
+    assert "wants to go on" not in ask(brain, "Bu metni özetle. " + "Çok uzun bir yazı burada durur. " * 12 + "Sonra devam et.", id="n2")
+    home.listens = "claude-code"
+    assert [t["name"] for t in transcript.like(home, "planlar nerede kaldı")] == ["Ada - Planlar"]
+
+
+def test_a_very_long_conversation_is_searched_in_part(monkeypatch, tmp_path):
+    path = write(tmp_path / "c.jsonl", *(said("assistant", words(f"boş söz {n}")) for n in range(300)), said("user", words("Kapağın rengi ŞEFTALİ olsun")))
+    monkeypatch.setattr(transcript, "MOST", 500)
+    assert "ŞEFTALİ" in transcript.recall({"c": path}, "seftali kapak")[-1]["text"]
+    assert transcript.recall({"c": path}, "zürafa") == []

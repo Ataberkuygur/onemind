@@ -8,7 +8,7 @@ import json
 import re
 import sys
 
-from . import facts, heard, transcript
+from . import facts, heard, moments, transcript
 from .brain import Brain
 from .store import Home, digest, write
 from .sync import soon
@@ -60,7 +60,7 @@ def answer(brain: Brain, event: dict, program: str = "claude-code") -> str:
     where = str(event.get("transcript_path") or mine.get("path", ""))
     with brain.home.lock():
         sessions = {k: v for k, v in read().items() if k != id}
-        sessions[id] = {"first": mine.get("first") or prompt[:200], "last": prompt[:500] or mine.get("last", ""), "count": mine.get("count", 0) + (not opening), "sent": [*mine.get("sent", []), *sorted(sent)][-100:],
+        sessions[id] = {"first": mine.get("first") or ("" if moments.bare(prompt) else prompt[:200]), "last": prompt[:500] or mine.get("last", ""), "count": mine.get("count", 0) + (not opening), "sent": [*mine.get("sent", []), *sorted(sent)][-100:],
                         "path": where, "title": transcript.title(where) or mine.get("title", ""), "folder": folder, "program": program, "marks": marks, "about": sorted({*mine.get("about", []), *about})[-50:]}
         write(path, json.dumps(dict(list(sessions.items())[-SESSIONS:]), ensure_ascii=False).encode())
     return text

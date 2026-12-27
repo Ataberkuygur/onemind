@@ -25,7 +25,7 @@ def test_continue_with_what(home):
     here = say(home, "devam et", "a")
     assert "Say in one line what it is and where it stopped" in here and "iyzico testi" in here and "Koru" not in here  # the folder tells which
     many = say(home, "kaldığımız yerden devam edelim", "b", "/tmp")
-    assert "ask in one short question which one" in many and "Koru" in many and "Poppy" in many
+    assert "Ask in one short question which one" in many and "Koru" in many and "Poppy" in many
     named = say(home, "koru'ya devam et", "c", "/tmp")
     assert "Koru" in named and "Poppy" not in named
     say(home, "merhaba", "d")
