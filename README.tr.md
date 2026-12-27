@@ -20,6 +20,7 @@ Sıradan bir hafıza son yazılanı tutar. OneMind kanıtı tutar. Yapay zekân�
 - **Sözün kontrol edilir.** Claude Code ve Codex'te senin sözün diye kaydedilen alıntı, gerçekten yazdıklarında aranır. Orada yoksa bilgi işaretlenir ve tahmin sayılır.
 - **Bütün programlarına tek hafıza.** Claude Code, Codex, Claude Desktop, Cursor ve MCP kullanan her program.
 - **Kaldığın yerden devam eder.** Yeni bir konuşmada, başka bir programda ya da başka bir bilgisayarda "devam et" de. Ne bitti, ne işe yaramadı, sırada ne var, bilir. Birden çok yarım iş varsa hangisi diye sorar.
+- **Açık konuşmalar güncel kalır.** Codex'te bir fiyatı değiştir; sabahtan beri açık duran Claude penceresi bir sonraki mesajında bunu bilir.
 - **"Öyle yapma"dan ders çıkarır.** Önce düzeltir, sonra bundan böyle hep böyle mi olsun diye sorar. Evet dersen bütün programların bilir.
 - **Kararlarını hatırlatır.** Daha önce olmaz dediğin bir şeyi istersen, başlamadan önce söyler.
 - **Bütün bilgisayarlarında tek hafıza.** Bir kez `onemind sync öbür-bilgisayar`. Sonra birbirlerini doğrudan, bulutsuz güncel tutarlar.
@@ -87,6 +88,7 @@ Claude Code ve Codex'te OneMind şu anları kollar ve yapay zekâya ne yapacağ�
 | bırakınca ya da birkaç mesajda bir | yapay zekâ işin nerede kaldığını yazar |
 | çalışma biçimini düzeltince | sorar: bundan sonra hep böyle mi, yalnız burada mı, her yerde mi? |
 | karşı olduğunu söylediğin bir şeyi isteyince | önce bunu söyler, tarihiyle |
+| bir konuşma açıkken başka yerde bir şey değişince | o konuşma, bir sonraki mesajında yeni değeri bir kez öğrenir |
 | teşekkür ettiğinde, eskimiş bir iş varsa | günde en çok bir soru: bu hâlâ açık mı? |
 | aynı işi üçüncü kez anlatınca | tarif olarak saklamayı önerir. Sonra adını söylemen yeter |
 
@@ -122,7 +124,7 @@ Sonuç satırların geliş sırasına bağlı değildir; bütün bilgisayarları
 - Bir not `private` ya da `özel` klasöründeyse, `#private` ya da `#özel` etiketi varsa ya da başında, metinden önce `private: true` satırı varsa özeldir. Notun başı okunamıyorsa da özel sayılır.
 - Not klasörünün içindeki disk bağlantıları (symlink) izlenmez.
 - **Kilit, OneMind'ın kendi araçlarını kapsar.** Dosyaların şifreli değildir. Bilgisayarında her dosyayı okuyabilen ya da her komutu çalıştırabilen bir yapay zekâ programı, senin yapabildiğini yapar; klasörü de açabilir. Senin için önemliyse disk şifrelemesi kullan ve o programın bu klasöre erişimini kapat.
-- Kimin söylediğini yapay zekâ işaretler. Claude Code ve Codex'te OneMind alıntıyı son 100 mesajında arar. Bu mesajlar ve son 20 konuşmanın her birindeki son mesajının başı (devam soruları için) bilgisayarında, hafıza klasörünün dışında tutulur. ✓ işareti o sözleri senin yazdığını gösterir, yapay zekânın doğru anladığını değil. Diğer programlarda bu kontrol yok, yanlış işaret gözden kaçabilir. Kaynak her zaman yazar.
+- Kimin söylediğini yapay zekâ işaretler. Claude Code ve Codex'te OneMind alıntıyı son 100 mesajında arar. Bu mesajlar ve son 50 konuşmanın her birindeki son mesajının başı (devam soruları için) bilgisayarında, hafıza klasörünün dışında tutulur. ✓ işareti o sözleri senin yazdığını gösterir, yapay zekânın doğru anladığını değil. Diğer programlarda bu kontrol yok, yanlış işaret gözden kaçabilir. Kaynak her zaman yazar.
 - Klasör taşınır ya da diski çıkarılırsa OneMind bunu söyler ve hiçbir şey kaydetmez; boş bir hafıza açmaz.
 - Arama; kelimeleri, ekleri, yazım hatalarını ve duyulduğu gibi yazılanları Türkçe ve İngilizce bulur. Notla hiç ortak kelimesi olmayan soruyu çoğu zaman kaçırır.
 
@@ -130,7 +132,7 @@ Sonuç satırların geliş sırasına bağlı değildir; bütün bilgisayarları
 
 En çok 760 uydurma Türkçe not ve aramayı ayarlarken kullanılmamış 303 soru (`closed` ve `last` setleri), 27 Aralık 2026'da gerçek bir mesajın geçtiği kancadan geçirilerek soruldu.
 
-| Mesaja kendiliğinden eklenen | OneMind 1.3 |
+| Mesaja kendiliğinden eklenen | OneMind 1.4 |
 |---|---|
 | doğru not ilk sırada | %63 |
 | doğru not ilk üçte | %72 |

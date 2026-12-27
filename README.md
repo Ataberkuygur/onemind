@@ -20,6 +20,7 @@ A plain memory keeps the latest text. OneMind keeps the evidence. A guess of the
 - **Your words are checked.** In Claude Code and Codex, a quote stored as yours is looked up in what you really typed. If it is not there, the fact is marked and counts as a guess.
 - **One memory for all your programs.** Claude Code, Codex, Claude Desktop, Cursor, or any other MCP client.
 - **Goes on where you stopped.** Say "continue" in a new conversation, in another program or on another computer. It knows what is done, what failed and what comes next. If more than one thing is open, it asks which.
+- **Open conversations stay up to date.** Change a price in Codex, and the Claude window that has been open since the morning knows it with your next message.
 - **Learns from "not like that".** It puts it right, then asks whether that should hold from now on. After your yes every program knows.
 - **Holds you to your decisions.** Ask for something you once ruled out, and it tells you before it starts.
 - **One memory on all your computers.** `onemind sync other-computer`, once. From then on they keep each other up to date, directly, without a cloud.
@@ -87,6 +88,7 @@ In Claude Code and Codex, OneMind watches for these moments and tells the AI wha
 | you stop, or every few messages | the AI writes down where the work stands |
 | you correct how it works | it asks: from now on, only here or everywhere? |
 | you ask for what you have decided against | it says so first, with the date |
+| something changes elsewhere while a conversation is open | with your next message this conversation learns the new value, once |
 | you say thanks and something is long overdue | one question, once a day at most: is this still open? |
 | you explain the same work for the third time | it offers to keep it as a recipe. After that the name is enough |
 
@@ -122,7 +124,7 @@ The answer does not depend on the order in which the lines arrive, so all your c
 - A note is private if it is in a folder called `private` (or `özel`), has the tag `#private` (or `#özel`), or has the line `private: true` at the top, before its text. If the top of a note cannot be read, it is treated as private.
 - Links on the disk (symlinks) inside the notes folder are not followed.
 - **The lock covers OneMind's own tools.** Your files are not encrypted. An AI program that may read any file or run any command on your computer can do what you can, including opening the folder. Use disk encryption, and deny that program access to the folder if this matters to you.
-- The AI labels who said a thing. Claude Code and Codex let OneMind check a quote against your last 100 messages. These, and the beginning of your last message in each of the last 20 conversations (for follow-up questions), are kept on your computer, outside the memory folder. A ✓ means that you typed those words, not that the AI understood them. Other programs do not offer this, so there a wrong label can go unnoticed. The source is always shown.
+- The AI labels who said a thing. Claude Code and Codex let OneMind check a quote against your last 100 messages. These, and the beginning of your last message in each of the last 50 conversations (for follow-up questions), are kept on your computer, outside the memory folder. A ✓ means that you typed those words, not that the AI understood them. Other programs do not offer this, so there a wrong label can go unnoticed. The source is always shown.
 - If the folder is moved or its drive is missing, OneMind says so and saves nothing, instead of starting an empty memory.
 - Search matches words, word endings, typos and spelling by ear, in Turkish and English. A question that shares no word with the note is often missed.
 
@@ -130,7 +132,7 @@ The answer does not depend on the order in which the lines arrive, so all your c
 
 Up to 760 invented Turkish notes and 303 questions that were not used to tune the search (the sets `closed` and `last`), asked through the hook that a real message goes through, on 27 December 2026.
 
-| What is added to a message by itself | OneMind 1.3 |
+| What is added to a message by itself | OneMind 1.4 |
 |---|---|
 | right note first | 63% |
 | right note in the first three | 72% |

@@ -71,6 +71,20 @@ def claims(home: Home) -> tuple[list[dict], int]:
     return list(found.values()), bad
 
 
+def since(home: Home, marks: dict[str, int]) -> tuple[dict[str, int], set[str]]:
+    """How long every file of facts is now, and the claims added since it was as long as in marks. A file only ever grows at its end."""
+    now, added = {}, set()
+    for path in fact_files(home):
+        data = path.read_bytes()
+        now[path.name] = data.rfind(b"\n") + 1
+        for line in data[marks.get(path.name, 0):now[path.name]].split(b"\n"):
+            try:
+                added.add(json.loads(line)["id"])
+            except (ValueError, KeyError, TypeError):
+                pass  # claims() counts these
+    return now, added
+
+
 def _order(claim: dict) -> tuple:
     return claim["effective_at"], claim["recorded_at"], claim["id"]
 

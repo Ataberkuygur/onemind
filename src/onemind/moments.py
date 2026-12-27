@@ -9,7 +9,7 @@ import datetime as dt
 import json
 import re
 
-from . import facts
+from . import facts, heard
 from .search import STOP_PLAIN
 from .store import Home, digest, key, write
 
@@ -94,6 +94,21 @@ def tidy(home: Home, rows: list[dict], said: str, here) -> str:
     return ("If a piece of work has just ended, close your reply with one short question: is this still open? Not if they are in the middle of something. "
             "When they answer, call record_fact with the same subject and key and their words as source: task done or cancelled, or the same again if it is "
             f"still open. No answer: leave it, do not ask again.\n{lines}")
+
+
+def changed(rows: list[dict], added: set[str], last: str, concerns) -> list[dict]:
+    """What another conversation, program or computer has changed since this conversation last looked. rows: with history."""
+    def own(claim: dict) -> bool:  # the user said it here, one message ago
+        said = [heard._plain(q) for q in heard.quotes(claim["source"])]
+        return bool(said) and all(q and heard._holds(heard._plain(last), q) for q in said)
+
+    def differs(claim: dict) -> bool:
+        return any(r.get("replaced_by") == claim["id"] and r.get("held") and (key(r["value"]), r.get("task")) != (key(claim["value"]), claim.get("task"))
+                   for r in rows)
+    return [c for c in rows if c["id"] in added and not c.get("private") and facts._weight(c) > 1 and not key(c["key"]).startswith(LEFT)
+            and (c["status"] == "current" and (differs(c) or key(c["key"]).startswith("lesson")) or c.get("withdrawn") and "replaced_by" not in c
+                 or c["status"] == "unconfirmed")  # an AI saw that the user's task is done: that cannot settle it, but one should know
+            and concerns(c) and not own(c)][:5]
 
 
 def recipe(home: Home, said: str, session: str) -> str:

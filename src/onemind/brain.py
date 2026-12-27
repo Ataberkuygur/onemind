@@ -198,6 +198,17 @@ class Brain:
             return 2 if _named(said.split(), name) else int(_same(wanted, name))
         return moments.look(self.home, self._facts(), prompt, first, count, session, here)
 
+    def news(self, added: set[str], last: str, about: set[str], folder: str = "") -> list[str]:
+        """Lines about what changed elsewhere while this conversation was open. about: the subjects it has dealt with."""
+        wanted = _words(Path(folder).name)
+        return [f"- {fact_line(c)}" for c in moments.changed(self._facts(history=True), added, last, lambda c: (
+            key(c["subject"]) in about or _same(wanted, _words(c["subject"])) or GENERAL.fullmatch(key(c["subject"]))))] if added else []
+
+    def dealt(self, text: str) -> set[str]:
+        """The subjects whose facts are in this text, or which it names."""
+        said = re.findall(r"\w+", key(text))
+        return {key(c["subject"]) for c in self._facts() if f"- {c['subject']} / " in text or _named(said, _words(c["subject"]))}
+
     def _reminded(self, today: str, now: list[str] = ()) -> set[str]:
         """The tasks already announced today, in any program; a reminder in every conversation is a nuisance."""
         path = self.home.state / "reminded.json"
