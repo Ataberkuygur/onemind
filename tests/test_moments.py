@@ -41,6 +41,14 @@ def test_the_opening_shows_only_the_work_of_this_folder(home):
     assert "ödeme sayfası" in text and "logo" not in text
 
 
+def test_a_long_state_of_the_work_is_not_lost_when_it_was_written_before(home):
+    for n in range(3):
+        left(home, "Poppy", "ödeme", f"Done: {'form ve doğrulama ' * 55} Next: adım {n}")
+    left(home, "Poppy", "logo", "Done: " + "taslak " * 300 + "Next: renk")
+    text = Brain(home).session("/code/poppy")
+    assert "Next: adım 2" in text and "adım 1" not in text and "Next: renk" in text
+
+
 def test_a_correction_is_asked_about_and_not_saved(home):
     assert "lesson: <topic>" in say(home, "hayır öyle yapma, sana demiştim fiyatı elle yazma")
     assert "lesson" not in say(home, "bundan sonra öyle yapma")  # this is a lasting wish already
@@ -84,6 +92,6 @@ def test_ordinary_messages_are_left_alone(home, text):
 
 
 def test_the_signs():
-    for sign, texts in {GO_ON: ["Devam edelim", "continue"], WHERE: ["kaldığımız yerden", "Nerede kalmıştık?", "where were we"], LEAVING: ["yarın devam ederiz"],
+    for sign, texts in {GO_ON: ["Devam edelim", "continue", "devam"], WHERE: ["kaldığımız yerden", "Nerede kalmıştık?", "where were we"], LEAVING: ["yarın devam ederiz"],
                         ENDED: ["Teşekkürler!", "eline sağlık"], WRONG: ["Öyle değil ya", "kaç kere söyledim", "not like that", "I already told you"]}.items():
         assert all(sign.search(key(t)) for t in texts), (sign.pattern[:30], texts)

@@ -18,7 +18,7 @@ RECIPES = "recipes"  # the folder of the notes that are called by name
 EVERY = 8  # messages between two reminders to write down where the work stands
 LONG, LIKE, SAME, KEPT = 10, 0.25, 0.95, 300  # an explanation: its words, how alike two are, sent by a machine, how many are kept
 
-GO_ON = re.compile(r"\b(devam (et|ed)\w*|continue|carry on|go on|keep going)\b")
+GO_ON = re.compile(r"^(\w+ )?devam$|\b(devam (et|ed)\w*|continue|carry on|go on|keep going)\b")
 WHERE = re.compile(r"\b(kaldig\w+ yer\w*|nerede kal(mis|di)\w*|where (were|did) (we|i)\b.*|where (we|i) left off)")
 LEAVING = re.compile(r"\b(bugunluk (bu kadar|yeter)|(yarin|sonra|aksama?) (devam|bakariz|hallederiz)|mola ver\w*|kapatiyorum|cikiyorum|"
                      r"(that is|that s|thats) (it|all) for (today|now)|(go on|continue) (tomorrow|later)|call it a day)\b")

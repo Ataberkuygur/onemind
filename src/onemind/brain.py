@@ -127,7 +127,7 @@ class Brain:
         for row in rows:
             before = [b for b in older.get(row["id"], []) if key(b["value"]) != key(row["value"])
                       and b.get("held") and (facts._weight(b) > 1 or facts._weight(row) == 1)]  # a proposal nobody took was never the value
-            if before:
+            if before and not key(row["key"]).startswith(moments.LEFT):  # where work stood earlier only takes the room of where it stands
                 row["before"] = [{"value": b["value"], "since": b["effective_at"], "said_by": b["kind"], "source": b["source"]}
                                  for b in reversed(before)]
         return rows if history else [r for r in rows if r["status"] != "replaced"]
@@ -242,7 +242,7 @@ class Brain:
             return sorted(sorted(chosen, key=facts._order, reverse=True), key=lambda c: c.get("due", "9999"))
         left = [c for c in moments.stopped(rows) if _same(wanted, _words(c["subject"]))]
         seen.update(c["id"] for c in moments.stopped(rows))
-        section("Where work stopped here; go on with it only if the user wants to", [f"- {fact_line(c)}" for c in left[:3]], 2000)
+        section("Where work stopped here; go on with it only if the user wants to", [f"- {fact_line(c, 1500)}" for c in left[:3]], 5000)
         section("Recipes the user calls by name; the text comes when they do", [f"- {n.title}" for n in self._recipes()], 400)
         section("How the user wants things done, always", [f"- {fact_line(c)}" for c in pick(
             lambda c: GENERAL.fullmatch(key(c["subject"])) and facts._weight(c) > 1)], 1600)
