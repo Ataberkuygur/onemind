@@ -46,20 +46,20 @@ def bare(prompt: str) -> bool:
     return len(said.split()) <= 12 and bool(GO_ON.search(said) or WHERE.search(said)) and not _named(said)
 
 
-def go_on(rows: list[dict], said: str, here, talks=lambda words: []) -> str:
+def go_on(rows: list[dict], said: str, rest: list[str], here, talks=lambda sentences: []) -> str:
     """'Continue' at the beginning of a conversation: with what? In the middle of one it means the work at hand.
-    Many people keep a conversation for each job, so this never guesses: one that is named or the only one here, or a question."""
+    Many people keep a conversation for each job, so this never guesses: one that is named or the only one here, or a question. rest: the other sentences, 'Continue. As Poppy.'"""
     named = _named(said)
     choices = [(here(c, said), f"- {c['subject']} / {c['key'][len(LEFT):].strip(' :')} ({c['recorded_at'][:16].replace('T', ' ')} UTC, {c['source']}): {c['value']}", "note") for c in stopped(rows)]
     choices += [(t["fits"], f"- the conversation \"{t['title']}\" (last used {dt.datetime.fromtimestamp(t['used']):%d %B %H:%M}{', perhaps still open in another window' if t['open'] else ''}; its files: {t['folder']}; id {t['id']})", "talk")
-                for t in talks(named)]
+                for t in talks([named, *map(_named, rest)])]
     if not choices:
         return "OneMind knows of no unfinished work. If it is not clear what the user wants to go on with, ask."
     best = max(fits for fits, _, _ in choices)
     unknown = named and best < 2  # they named something, and nothing here has that name
     notes, spoken = ([line for fits, line, kind in choices if (unknown or fits == best) and kind == k] for k in ("note", "talk"))
     lines = "\n".join([*notes[:4], *spoken[:5]])
-    get = "call recall with conversation=<its id> and no query to see where it stopped" if spoken else ""
+    get = "call recall with conversation=<its id> and no query to see where it stopped, also when the program's own list does not have it: that shows one account only" if spoken else ""
     if best and len(notes) < 2 and len(spoken) < 2 and not unknown:
         return (f"The user wants to go on with this{f'; first {get}' if get else ''}. Say in one line what it is and where it stopped, look whether that still holds, "
                 f"and do the next step, unless they ask for something else:\n{lines}")
@@ -140,11 +140,11 @@ def stand(said: str, count: int) -> str:
             "Not for a mere talk. Do not mention it to the user.")
 
 
-def look(home: Home, rows: list[dict], prompt: str, first: bool, count: int, session: str, here, talks=lambda words: []) -> str:
+def look(home: Home, rows: list[dict], prompt: str, first: bool, count: int, session: str, here, talks=lambda sentences: []) -> str:
     """At most one question to the user for one message; what they said now comes before what is old."""
     said = " ".join(re.findall(r"\w+", key(prompt)))
     # 'Go on with Poppy. Change nothing, only tell me …': the sentence that says it, in a message that is no long text
-    asks = next((s for s in (" ".join(re.findall(r"\w+", key(p))) for p in re.split(r"[.!?;\n]+", prompt)) if len(s.split()) <= 12
-                 and (WHERE.search(s) or first and GO_ON.search(s))), "") if len(said.split()) <= 60 else ""
+    parts = [" ".join(re.findall(r"\w+", key(p))) for p in re.split(r"[.!?;\n]+", prompt)] if len(said.split()) <= 60 else []
+    asks = next((s for s in parts if len(s.split()) <= 12 and (WHERE.search(s) or first and GO_ON.search(s))), "")
     known = recipe(home, said, session)  # looks at every message, also when something else is said about it
-    return "\n".join(filter(None, [(asks and go_on(rows, asks, here, talks)) or lesson(said) or known or tidy(home, rows, said, here), stand(said, count)]))
+    return "\n".join(filter(None, [(asks and go_on(rows, asks, [p for p in parts if p != asks], here, talks)) or lesson(said) or known or tidy(home, rows, said, here), stand(said, count)]))

@@ -178,3 +178,47 @@ def test_a_very_long_conversation_is_searched_in_part(monkeypatch, tmp_path):
     monkeypatch.setattr(transcript, "MOST", 500)
     assert "ŞEFTALİ" in transcript.recall({"c": path}, "seftali kapak")[-1]["text"]
     assert transcript.recall({"c": path}, "zürafa") == []
+
+
+def test_the_name_may_stand_in_the_next_sentence(home, tmp_path):
+    brain = Brain(home)
+    work(brain, tmp_path, "aaaaaaaa-1", "Ada - Planlar", "/w/1", "Haftayı planla", "Pazartesi boş")
+    work(brain, tmp_path, "bbbbbbbb-1", "Ada - Sağlık", "/w/2", "Uykumu yaz", "Suyu da yaz")
+    work(brain, tmp_path, "cccccccc-1", "Ada", "/w/3", "Merhaba", "Selam")
+    for n, prompt in enumerate(("Devam et. Ada Planlar olarak", "Ada planlar lideri olarak devam et", "ada planlar\ndevam et")):
+        text = ask(brain, prompt, id=f"n{n}")
+        assert "do the next step" in text and "Planlar" in text and "Sağlık" not in text, prompt
+    text = ask(brain, "Devam et. Hiçbir şey yapma, yalnız nerede kaldığını söyle", id="n9")
+    assert "Do nothing yet" in text and "Nothing on this computer" not in text
+
+
+def test_conversations_from_before_onemind_or_of_another_account(home, tmp_path):
+    folder = transcript._projects() / "p"
+    folder.mkdir(parents=True)
+    write(folder / "dddddddd-1.jsonl", said("user", words("Kapağı yeşil yap"), cwd="/w/9"), {"type": "custom-title", "customTitle": "Ada - Kapak"})
+    write(folder / "eeeeeeee-1.jsonl", said("user", words("adsız")))
+    text = ask(Brain(home), "ada kapak'a devam et", id="n1")
+    assert "do the next step" in text and "its files: /w/9" in text and "dddddddd-1" in text
+    home.listens = "claude-code"
+    assert list(known(home, "/w/1", "dddddddd-1")) == ["dddddddd-1"]
+    assert not known(home, "/w/1", "../p/dddddddd-1") and not known(home, "/w/1")
+    assert not transcript.earlier(home, "codex", "", "", [{"kapak"}])
+
+
+def test_a_folder_that_windows_does_not_open(home, tmp_path, monkeypatch):
+    brain = Brain(home)
+    work(brain, tmp_path, "aaaaaaaa-1", "Ada - Kapak", "/w/1", "Kapağı çiz", "Mavi yap")
+
+    def refuse(path, **_):
+        raise OSError(448, "untrusted mount point")
+    monkeypatch.setattr(transcript.os.path, "realpath", refuse)
+    assert "do the next step" in ask(brain, "ada kapak'a devam et", id="n1")
+
+
+def test_opened_again_after_onemind_came(home, tmp_path):
+    brain = Brain(home)
+    for id, title in (("aaaaaaaa-1", "Ada - İspanyolca"), ("bbbbbbbb-1", "Adım Testi")):
+        path = write(tmp_path / f"{id}.jsonl", said("user", words("Merhaba")), {"type": "custom-title", "customTitle": title})
+        answer(brain, {"hook_event_name": "SessionStart", "session_id": id, "cwd": "/w/1", "transcript_path": str(path)})
+    text = ask(brain, "ispanyolcaya devam et", id="n1")
+    assert "do the next step" in text and "İspanyolca" in text and "Adım" not in text

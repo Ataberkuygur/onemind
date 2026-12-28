@@ -102,63 +102,118 @@ def _seen(home: Home, program: str) -> dict[str, dict]:
 
 
 def _same(a: str, b: str) -> bool:
-    return bool(a and b) and os.path.realpath(a) == os.path.realpath(b)
+    try:
+        return bool(a and b) and (a == b or os.path.realpath(a) == os.path.realpath(b))
+    except OSError:  # Windows does not follow every link
+        return False
+
+
+def _unseen(seen: dict[str, dict]) -> dict[str, dict]:
+    """The conversations of Claude Code with a name that the hook has not seen: from before OneMind was here."""
+    rows, now = {}, time.time()
+    try:
+        files = sorted(((p.stat().st_mtime, p) for p in _projects().glob("*/*.jsonl") if p.stem not in seen), reverse=True)
+    except OSError:
+        return {}
+    for used, path in files:
+        if now - used > DAYS * 86400 or time.time() - now > 2:  # shortcut: with thousands of files the oldest are left out, keep a list if they are missed
+            break
+        name, folder = _about(path)
+        if name:
+            rows[path.stem] = {"path": str(path), "title": name, "folder": folder, "count": 2}
+    return rows
+
+
+def _projects() -> Path:
+    return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"
 
 
 def known(home: Home, folder: str, conversation: str = "", program: str = "") -> dict[str, Path]:
     """The conversation that is named, or the last ones of this folder."""
-    wanted = {id: row for id, row in _seen(home, program or home.listens).items()
+    program = program or home.listens
+    wanted = {id: Path(row["path"]) for id, row in _seen(home, program).items()
               if (id == conversation if conversation else _same(row.get("folder", ""), folder))}
-    return {id: Path(row["path"]) for id, row in list(wanted.items())[:4]}
+    if not wanted and program == "claude-code" and re.fullmatch(r"[\w-]{8,}", conversation):
+        wanted = {path.stem: path for path in _projects().glob(f"*/{conversation}.jsonl")}
+    return dict(list(wanted.items())[:4])
 
 
-def title(path: str) -> str:
-    """What the user or the program calls this conversation."""
+def _about(path: str | Path) -> tuple[str, str]:
+    """What the user or the program calls this conversation, and its folder."""
     try:
         with open(path, "rb") as file:
             file.seek(max(0, os.fstat(file.fileno()).st_size - 200_000))  # the program writes the name again and again
             end = file.read().decode("utf-8", "replace")
     except OSError:  # a new conversation has no file yet
-        return ""
-    for kind, name in (("custom-title", "customTitle"), ("ai-title", "aiTitle")):
+        return "", ""
+
+    def last(sign: str, name: str) -> str:
         for line in reversed(end.split("\n")):
-            if f'"{kind}"' in line[:200]:
+            if sign in line:
                 try:
-                    return str(json.loads(line)[name])[:80]
+                    return str(json.loads(line)[name])
                 except (ValueError, KeyError, TypeError):
                     continue
-    return ""
+        return ""
+    return (last('"custom-title"', "customTitle") or last('"ai-title"', "aiTitle"))[:80], last('"cwd"', "cwd")
 
 
-def earlier(home: Home, program: str, session: str, folder: str, said: set[str]) -> list[dict]:
-    """The conversations that the user may want to go on with, the last ones first. fits: 2 its name has every word the user said,
-    1 it was in this folder, 0 neither. That a word was once said in it is no more than a hint for the order."""
+def title(path: str | Path) -> str:
+    return _about(path)[0]
+
+
+def _names(text: str) -> list[str]:
+    return [w for w in re.findall(r"\w+", key(text)) if len(w) > 2 and w not in STOP_PLAIN]
+
+
+def _hits(said, text: str) -> int:
+    words = re.findall(r"\w+", key(text))
+    return sum(any(w == x or len(x) > 2 and related(w, x) >= 0.8 for x in words) for w in said)  # Poppy, Poppy'nin
+
+
+def earlier(home: Home, program: str, session: str, folder: str, sentences: list[set[str]]) -> list[dict]:
+    """The conversations that the user may want to go on with. sentences: the words that may name one, first those of the sentence that
+    says 'continue'. fits: 2 it is named, 1 it was in this folder, 0 neither. That a word was once said in it is no more than a hint for the order."""
     try:
         taken = json.loads((home.state / "taken.json").read_text("utf-8"))
     except (OSError, ValueError):
         taken = {}
+    rows = _seen(home, program)
+    found = _fitting({id: r for id, r in rows.items() if id != session}, taken, folder, sentences)
+    if program == "claude-code" and not any(t["fits"] == 2 for t in found):  # reading what is not known takes a second or two
+        found = _fitting({id: r for id, r in {**rows, **_unseen(rows)}.items() if id != session}, taken, folder, sentences)
+    return found
+
+
+def _fitting(rows: dict[str, dict], taken: dict[str, float], folder: str, sentences: list[set[str]]) -> list[dict]:
     found = []
-    for id, row in _seen(home, program).items():
+    for id, row in rows.items():
         path, now = Path(row["path"]), time.time()
         used = path.stat().st_mtime
-        # one message is a question or an errand, not work to go on with; and what another conversation has taken over goes on there
-        if id == session or row.get("count", 0) < 2 or now - used > DAYS * 86400 or used <= taken.get(id, 0):
+        if now - used > DAYS * 86400 or used <= taken.get(id, 0):  # what another conversation has taken over goes on there
             continue
-        name = row.get("title") or " ".join(row.get("first", "").split())[:80] or Path(row.get("folder", "")).name
-
-        def hits(text: str) -> int:
-            words = re.findall(r"\w+", key(text))
-            return sum(any(w == x or len(x) > 2 and related(w, x) for x in words) for w in said)  # Poppy, Poppy'nin
-        sure, some = hits(f"{name} {Path(row.get('folder', '')).name}"), hits(f"{row.get('first', '')} {row.get('last', '')}")
-        found.append({"id": id, "title": name, "folder": row.get("folder", ""), "used": used, "open": now - used < 600, "like": (sure, some),
-                      "fits": 2 if said and sure == len(said) else int(_same(row.get("folder", ""), folder))})
-    return sorted(found, key=lambda t: (t["like"], t["used"]), reverse=True)
+        name = row.get("title") or title(path) or " ".join(row.get("first", "").split())[:80] or Path(row.get("folder", "")).name
+        found.append({"id": id, "title": name, "folder": row.get("folder", ""), "used": used, "open": now - used < 600, "count": row.get("count", 0),
+                      "names": f"{name} {Path(row.get('folder', '')).name}", "said": f"{row.get('first', '')} {row.get('last', '')}"})
+    said = sentences[0]
+    if not said:  # 'Continue. As Poppy.': another sentence counts only when it names one
+        said = next((s for s in sentences[1:] if s and any(_hits(s, t["names"]) == len(s) for t in found)), set())
+    message, whole = " ".join(w for s in sentences for w in s), {}
+    for t in found:  # the whole name stands in the message, whatever stands around it; of 'Poppy film' and 'Poppy film music' the longer one
+        words = set(_names(t["title"]))
+        whole[t["id"]] = len(words) if len(words) > 1 and _hits(words, message) == len(words) else 0
+    most = max(whole.values(), default=0)
+    for t in found:
+        t["like"] = (whole[t["id"]], _hits(said, t["names"]), _hits(said, t["said"]))
+        named = whole[t["id"]] == most if most else said and t["like"][1] == len(said)
+        t["fits"] = 2 if named else int(_same(t["folder"], folder))
+    # one message is a question or an errand, not work to go on with, unless it is named; 0: it is older than OneMind here
+    return sorted((t for t in found if t["count"] != 1 or t["fits"] == 2), key=lambda t: (t["like"], t["used"]), reverse=True)
 
 
 def like(home: Home, query: str) -> list[dict]:
     """Conversations of any folder that have a word of this in their name."""
-    said = {w for w in re.findall(r"\w+", key(query)) if len(w) > 2 and w not in STOP_PLAIN}
-    return [{"id": t["id"], "name": t["title"]} for t in earlier(home, home.listens, "", "", said) if t["like"][0]][:5]
+    return [{"id": t["id"], "name": t["title"]} for t in earlier(home, home.listens, "", "", [set(_names(query))]) if t["like"][1]][:5]
 
 
 def take(home: Home, conversation: str, path: Path) -> list[dict]:
@@ -171,6 +226,23 @@ def take(home: Home, conversation: str, path: Path) -> list[dict]:
     user, ai = [t for t in all_ if t["who"] == "user"], [t for t in all_ if t["who"] == "ai"]
     chosen = {t["n"]: t for t in [*user[:1], *user[-8:], *ai[-2:], *all_[-8:]]}
     return [t | {"conversation": conversation, "passage": _short(t["text"], 1500 if t["who"] in ("user", "ai") else 500)} for _, t in sorted(chosen.items())]
+
+
+def _likely(all_: dict[str, dict], query: str) -> dict[str, dict]:
+    """Of a very long conversation the turns that have the most words of the question, the last ones first, up to MOST characters."""
+    starts = {w[:4] for w in re.findall(r"\w+", query.lower().translate(PLAIN)) if len(w) > 1 and w not in STOP_PLAIN}
+    hits = {}
+    for id, t in all_.items():
+        text = t["text"].lower()
+        text = text if text.isascii() else text.translate(PLAIN)
+        if n := sum(s in text for s in starts):
+            hits[id] = n
+    chosen, left = set(), MOST
+    for id in sorted(reversed(hits), key=lambda id: -hits[id]):
+        if (left := left - len(all_[id]["text"])) < 0:
+            break
+        chosen.add(id)
+    return {id: t for id, t in all_.items() if id in chosen}
 
 
 def _likely(all_: dict[str, dict], query: str) -> dict[str, dict]:

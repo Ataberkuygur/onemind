@@ -17,7 +17,7 @@ PROMPT_CHARS = 3000
 SAVE = ("\nYour standing task from the user, also in the middle of other work and without being asked: whenever a message contains a decision, "
         "price, date, deadline, change of plan, lasting wish or half-formed idea of theirs, call OneMind's record_fact for it in the same turn, "
         "with their exact words in double quotes as source. Doing the work in a file does not replace this. Not for small talk or the "
-        "details of the work itself.")
+        "details of the work itself, and not for how this one reply is to look.")
 GUARD = ("Before you do what a decision or wish of the user rules out, stop and change nothing yet: say in one line what they decided and when, and ask "
          "whether that has changed or this is an exception. Not when they give a new value or say that they changed their mind: that is the change.")
 REPLY = "For OneMind:"  # how another AI heads what it wants to be kept
@@ -197,7 +197,7 @@ class Brain:
             name = _words(claim["subject"])
             return 2 if _named(said.split(), name) else int(_same(wanted, name))
         return moments.look(self.home, self._facts(), prompt, first, count, session, here,
-                            lambda words: transcript.earlier(self.home, program, session, folder, words))
+                            lambda sentences: transcript.earlier(self.home, program, session, folder, sentences))
 
     def news(self, added: set[str], last: str, about: set[str], folder: str = "") -> list[str]:
         """Lines about what changed elsewhere while this conversation was open. about: the subjects it has dealt with."""
