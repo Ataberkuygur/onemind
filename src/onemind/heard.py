@@ -96,3 +96,13 @@ def said(home: Home, source: str, value: str = "") -> bool | None:
     if signs and set(re.findall(SIGN, ours)) - signs:  # dollars for euros
         return None
     return True if _numbers(ours) <= _numbers(theirs) else None  # a real quote under another number proves nothing
+
+
+def agreed(home: Home, source: str) -> bool:
+    """The source quotes a wish and, from a later message of the user, the answer to 'shall this hold from now on?'."""
+    said = [plain for quote in quotes(source) if (plain := _plain(quote))]
+    rows = [text for _, text, program in _read(home) if program == home.listens] if home.listens else []
+    if len(said) < 2 or not rows:
+        return len(said) > 1  # nobody listens in this program: the AI's word for it
+    first = next((n for n, text in enumerate(rows) if _holds(text, said[0])), len(rows))
+    return any(_holds(text, said[-1]) for text in rows[first + 1:])

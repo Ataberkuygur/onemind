@@ -88,7 +88,7 @@ Claude Code ve Codex'te OneMind şu anları kollar ve yapay zekâya ne yapacağ�
 | "devam et" ya da "nerede kalmıştık" diye başlayınca | adını söylediğin işi ya da bu klasörün tek işini sürdürür; emin değilse adlarıyla sorar, tahmin etmez |
 | program uzun konuşmayı kısaltınca | yapay zekâya, kaybolan ayrıntıyı tahmin etmeden önce konuşmanın aslına bakması söylenir |
 | bırakınca ya da birkaç mesajda bir | yapay zekâ işin nerede kaldığını yazar |
-| çalışma biçimini düzeltince | sorar: bundan sonra hep böyle mi, yalnız burada mı, her yerde mi? |
+| çalışma biçimini düzeltince ya da alışkanlık olabilecek bir şey isteyince | sorar: bundan sonra hep böyle mi, yalnız burada mı, her yerde mi? "Her zaman", "bundan sonra" ya da evet demedikçe genel tercih kaydedilmez |
 | karşı olduğunu söylediğin bir şeyi isteyince | önce bunu söyler, tarihiyle |
 | bir konuşma açıkken başka yerde bir şey değişince | o konuşma, bir sonraki mesajında yeni değeri bir kez öğrenir |
 | teşekkür ettiğinde, eskimiş bir iş varsa | günde en çok bir soru: bu hâlâ açık mı? |

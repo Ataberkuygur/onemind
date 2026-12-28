@@ -68,12 +68,17 @@ def go_on(rows: list[dict], said: str, rest: list[str], here, talks=lambda sente
             f"without ids and folders, the most likely first (the same work may stand here twice; name it once).{f' When they have answered, {get}.' if get else ''}\n{lines}")
 
 
+def lasting(source: str) -> bool:
+    """The user's own words say that it is to last."""
+    return any(ALWAYS.search(" ".join(re.findall(r"\w+", key(quote)))) for quote in heard.quotes(source))
+
+
 def lesson(said: str) -> str:
     if not WRONG.search(said) or ALWAYS.search(said):  # who says 'never again' has already said that it is to last
         return ""
     return ("If the user is correcting the way you work: put it right first. Then end your reply with one short question: shall this hold from now on, "
             "here or everywhere? Only after a yes call record_fact, subject = the project or \"Preferences\", key = \"lesson: <topic>\", value = what to do "
-            "instead and why, kind = user, their words as source.")
+            "instead and why, kind = user, source = their words now and their yes, each in double quotes.")
 
 
 def tidy(home: Home, rows: list[dict], said: str, here) -> str:

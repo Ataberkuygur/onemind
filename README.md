@@ -88,7 +88,7 @@ In Claude Code and Codex, OneMind watches for these moments and tells the AI wha
 | you begin with "continue" or "where were we" | it takes up the work that you name, or the only one of this folder; otherwise it asks which one, by name, and never guesses |
 | a long conversation is shortened by the program | the AI is told to look a lost detail up in the original before it guesses |
 | you stop, or every few messages | the AI writes down where the work stands |
-| you correct how it works | it asks: from now on, only here or everywhere? |
+| you correct how it works, or ask for something that could be a habit | it asks: from now on, only here or everywhere? Without "always", "from now on" or your yes, no general preference is saved |
 | you ask for what you have decided against | it says so first, with the date |
 | something changes elsewhere while a conversation is open | with your next message this conversation learns the new value, once |
 | you say thanks and something is long overdue | one question, once a day at most: is this still open? |

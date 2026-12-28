@@ -1,8 +1,9 @@
 import datetime as dt
 
 import pytest
+from mcp.server.fastmcp.exceptions import ToolError
 
-from onemind import facts
+from onemind import facts, heard
 from onemind.brain import Brain
 from onemind.hooks import answer
 from onemind.moments import ENDED, GO_ON, LEAVING, WHERE, WRONG
@@ -97,3 +98,23 @@ def test_the_signs():
     for sign, texts in {GO_ON: ["Devam edelim", "continue", "devam"], WHERE: ["kaldığımız yerden", "Nerede kalmıştık?", "where were we"], LEAVING: ["yarın devam ederiz"],
                         ENDED: ["Teşekkürler!", "eline sağlık"], WRONG: ["Öyle değil ya", "kaç kere söyledim", "not like that", "I already told you"]}.items():
         assert all(sign.search(key(t)) for t in texts), (sign.pattern[:30], texts)
+
+
+def test_a_general_preference_is_kept_only_when_it_is_to_last(home):
+    home.listens = "claude-code"
+    record = build(Brain(home))._tool_manager._tools["record_fact"].fn
+
+    def keep(source, subject="Preferences", kind="user"):
+        return record(subject=subject, key="answers", value="one word", kind=kind, source=source)
+    heard.listen(home, "Reply with the single word: ok", "claude-code")
+    for source, kind in (('"Reply with the single word: ok"', "user"), ('"Reply with the" "single word: ok"', "decision"), ("the chat", "observation")):
+        with pytest.raises(ToolError, match="shall this hold from now on"):
+            keep(source, kind=kind)
+    assert not facts.listing(home)
+    keep('"Reply with the single word: ok"', subject="Poppy")  # about one project: as before
+    heard.listen(home, "evet", "claude-code")
+    assert keep('"Reply with the single word: ok" "evet"')["status"] == "current"
+    heard.listen(home, "Bundan sonra kısa yaz", "claude-code")
+    assert keep('"Bundan sonra kısa yaz"')["status"] == "current"
+    home.listens = ""  # a program without hooks
+    assert keep('"Kısa yaz" "evet"') and keep('"always short"')
