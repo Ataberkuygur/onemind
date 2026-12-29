@@ -388,7 +388,7 @@ def soon(home: Home, every: float = 0) -> None:
     if not known or all(now - e.get("tried", 0) < REST for e in known.values()):
         return
     due, ran = home.state / "sync.due", home.state / "sync.lock"
-    if any(p.exists() and now - p.stat().st_mtime < age for p, age in ((due, 60), (ran, every))):
+    if any(age and p.exists() and now - p.stat().st_mtime < age for p, age in ((due, 60), (ran, every))):  # a file may be dated a little ahead of our clock
         return
     due.touch()
     ran.touch()
