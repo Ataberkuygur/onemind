@@ -9,10 +9,10 @@ from pathlib import Path
 
 from . import facts, moments, transcript
 from .notes import INBOX, RELATIONS, Notes, inboxed
-from .search import Index
-from .store import Home, digest, key, write
+from .search import STOP_PLAIN, VERSION, Index
+from .store import Home, digest, key, own, write
 
-PROMPT_CHARS = 3000
+PROMPT_CHARS, ABOUT = 3000, 5  # what one message may bring along: characters, and facts of a project that it names
 # An AI at work forgets to save unless it is told so here; the server's instructions alone were not enough for Codex.
 SAVE = ("\nYour standing task from the user, also in the middle of other work and without being asked: whenever a message contains a decision, "
         "price, date, deadline, change of plan, lasting wish or half-formed idea of theirs, call OneMind's record_fact for it in the same turn, "
@@ -58,12 +58,14 @@ def fit(parts: list[str], limit: int) -> str:
 
 
 def _words(name) -> set[str]:
-    return set(re.findall(r"\w{2,}", key(name)))
+    said = set(re.findall(r"[^\W_]{2,}", key(name)))  # price_of_poppy has three
+    return said - STOP_PLAIN or said  # who asks about 'Garden and pool' need not say 'and'
 
 
-def _same(folder: set[str], name: set[str]) -> bool:
-    """'papatya-app' is about Papatya, 'korular' is not about Koru."""
-    return bool(folder and name) and (folder <= name or name <= folder)
+def _same(folder: set[str], subject) -> bool:
+    """'papatya-app' is about Papatya, 'korular' is not about Koru. A name that is only mentioned, as in 'Exam of the pupil (not Poppy)', is not the subject."""
+    name = _words(subject)
+    return bool(folder and name) and (name <= folder or folder <= name and (3 * len(folder) >= len(name) or folder <= _words(" ".join(re.findall(r"\w+", str(subject))[:len(folder)]))))
 
 
 def _named(said: list[str], name: set[str]) -> bool:
@@ -78,6 +80,7 @@ class Brain:
         self.home.create()
         self.notes = Notes(self.home)
         self._index: Index | None = None
+        self._rows: tuple = None, []
 
     def _documents(self) -> list:
         with self.notes.still():
@@ -87,21 +90,31 @@ class Brain:
         retired, hidden = self.notes.retired(), self.notes.hidden()
         for note in self.notes.all().values():
             private, gone = note.id in hidden, note.id in retired
-            names = " ".join([note.path.stem, *map(str, note.meta.get("aliases") or [])]) if isinstance(
-                note.meta.get("aliases") or [], list) else note.path.stem
-            yield f"note:{note.id}", note.title, note.body, dict(
+            yield f"note:{note.id}", note.title, lambda note=note: note.body, dict(
                 stamp=digest(repr((note.revision, private, gone)).encode())[:16], private=private, updated=note.updated,
-                superseded=gone, project=str(note.meta.get("project") or note.path.parent.name), names=names,
-                inbox=inboxed(note.id))
-        for claim in facts.resolve(facts.claims(self.home)[0]):
+                superseded=gone, project=note.project or note.path.parent.name, names=" ".join([note.path.stem, *note.aliases]),
+                inbox=inboxed(note.id), asked=note.asked)
+        claims = facts.resolve(facts.claims(self.home)[0])
+        # Follow actual replacements only. A withdrawal ends the chain.
+        successors, inherited = {}, {}
+        for claim in reversed(claims):
+            if target := claim.get("replaced_by"):
+                latest = successors[claim["id"]] = successors.get(target, target)
+                if isinstance(claim.get("asked"), list):
+                    inherited.setdefault(latest, []).extend(claim["asked"])
+        for claim in claims:
+            asked = inherited.get(claim["id"], [])
+            if isinstance(claim.get("asked"), list):
+                asked.extend(claim["asked"])
             gone = claim["status"] == "replaced"
             yield f"fact:{claim['id']}", f"{claim['subject']} {claim['key']}", claim["value"], dict(
-                stamp=claim["id"][:8] + claim["status"], private=bool(claim.get("private")), updated=claim["effective_at"],
+                stamp=digest(repr((claim["id"], claim["status"], asked)).encode())[:16], asked=asked,
+                private=bool(claim.get("private")), updated=claim["effective_at"],
                 superseded=gone, project=claim["subject"], names="", inbox=False)
 
     def index(self) -> Index:
         with self.home.lock():
-            path = self.home.state / "index.sqlite3"
+            path = own(self.home, "index.sqlite3", VERSION)
             try:
                 self._index = self._index or Index(path)
                 self._index.sync(self._documents())
@@ -118,8 +131,14 @@ class Brain:
 
     # Reading ---------------------------------------------------------------------------------------------------------
     def _facts(self, history: bool = False) -> list[dict]:
-        """Facts with the values they replaced attached."""
-        rows = facts.listing(self.home, history=True, private=self.home.unlocked())
+        """Facts with the values they replaced attached. Kept until something changes; do not change what comes out."""
+        now = facts.state(self.home), self.home.unlocked(), dt.date.today()
+        if now != self._rows[0]:
+            self._rows = now, self._all_facts(now[1])
+        return self._rows[1] if history else [r for r in self._rows[1] if r["status"] != "replaced"]
+
+    def _all_facts(self, unlocked: bool) -> list[dict]:
+        rows = facts.listing(self.home, history=True, private=unlocked)
         older: dict[str, list[dict]] = {}
         for row in rows:
             if row.get("replaced_by"):
@@ -130,12 +149,13 @@ class Brain:
             if before and not key(row["key"]).startswith(moments.LEFT):  # where work stood earlier only takes the room of where it stands
                 row["before"] = [{"value": b["value"], "since": b["effective_at"], "said_by": b["kind"], "source": b["source"]}
                                  for b in reversed(before)]
-        return rows if history else [r for r in rows if r["status"] != "replaced"]
+        return rows
 
     def _hits(self, found) -> list[dict]:
         known, rows, shown = {f["id"]: f for f in self._facts(history=True)}, [], set()
         current = {facts._group(c): c for c in known.values() if c["status"] == "current"}
-        everything, retired = self.notes.seen(), self.notes.retired()  # looked at again: a note may just have been made private
+        with self.notes.still():
+            everything, retired = self.notes.seen(), self.notes.retired()  # looked at again: a note may just have been made private
         for id, score, heading, passage in found:
             kind, _, name = id.partition(":")
             if kind == "fact" and name in known:
@@ -168,16 +188,25 @@ class Brain:
 
     def for_prompt(self, prompt: str, previous: str | None = None, skip: set[str] = frozenset()) -> tuple[str, set[str]]:
         """What fits this message well enough to be shown without being asked for; usually nothing."""
-        found = self.index().context(prompt, 3, lambda m: not m["superseded"] and not m["inbox"], previous=previous)
+        index = self.index()
+        found = index.context(prompt, 3, lambda m: not m["superseded"] and not m["inbox"], previous=previous)
         parts = [f"- {row['text']}" if row["type"] == "fact" else
                  f"- Note {row['name']!r}{' › ' + row['heading'] if row['heading'] else ''} ({row['updated']}):\n{row['text']}"
                  for row in self._hits(found)]
-        said = re.findall(r"\w+", key(prompt))  # who names a project should not have to ask for what holds in it
-        about = [c for c in self._facts() if not c.get("private") and facts.live(c) and _named(said, _words(c["subject"]))]
+        said = re.findall(r"[^\W_]+", key(prompt))  # who names a project should not have to ask for what holds in it
+        named = self._subjects(said)
+        about = [c for c in self._facts() if not c.get("private") and facts.live(c) and c["subject"] in named]
+        asked = {c["id"] for c in about if any(_named(said, {w}) for w in _words(c["key"]))}
+        about = [c for c in about if c["id"] in asked or not str(c.get("warning", "")).startswith("open for")]  # old news, which a mere name should not bring up
         about.sort(key=facts._order, reverse=True)
-        about.sort(key=lambda c: (not any(_named(said, {w}) for w in _words(c["key"])), c.get("due", "9999")))
+        if len(about) > ABOUT:  # not all have room: first what the message is about
+            fitting = [row[0] for row in index.search(prompt, len(about), lambda m: m["project"] in named, previous=previous)]
+            place = {id: n for n, id in enumerate(fitting)}
+            about.sort(key=lambda c: place.get(f"fact:{c['id']}", len(place)))
+        else:
+            about.sort(key=lambda c: (c["id"] not in asked, c.get("due", "9999")))
         recipes = [f"- Recipe {n.title!r}, the user's own way to do this; follow it:\n{n.body.strip()}" for n in self._recipes() if _named(said, _words(n.title))]
-        parts = list(dict.fromkeys([*recipes[:1], *(f"- {fact_line(c)}" for c in about[:6]), *parts]))
+        parts = list(dict.fromkeys([*recipes[:1], *self._day(prompt), *(f"- {fact_line(c)}" for c in about[:ABOUT]), *parts]))
         parts = [p for p in parts if digest(p.encode())[:12] not in skip]  # by what it says: a corrected note is news
         if not parts:
             return "", set()
@@ -186,16 +215,25 @@ class Brain:
         text = fit(parts, PROMPT_CHARS)
         return head + text, {digest(p.encode())[:12] for p in parts if p in text}
 
+    def _day(self, prompt: str) -> list[str]:
+        """'What is on tomorrow?': the open tasks of those days, of every project."""
+        if not (asked := moments.days(prompt, dt.date.today())):
+            return []
+        first, last = (d.isoformat() for d in asked)
+        rows = sorted((c for c in self._facts() if facts.live(c) and c.get("due") and first <= c["due"] <= last and not c.get("private")), key=lambda c: c["due"])
+        when = first if first == last else f"{first} to {last}"
+        return [f"- Tasks saved for {when}: {len(rows) or 'none'}. Say that this is only what was saved with a date.", *(f"- {fact_line(c, 200)}" for c in rows)]
+
     def _recipes(self) -> list:
-        retired = self.notes.retired()
-        return [n for n in self.notes.seen().values() if key(n.id).startswith(f"{moments.RECIPES}/") and n.id not in retired]
+        with self.notes.still():
+            retired, everything = self.notes.retired(), self.notes.seen()
+        return [n for n in everything.values() if key(n.id).startswith(f"{moments.RECIPES}/") and n.id not in retired]
 
     def moment(self, prompt: str, first: bool, count: int, session: str, folder: str = "", program: str = "") -> str:
         wanted = _words(Path(folder).name)
 
         def here(claim: dict, said: str) -> int:
-            name = _words(claim["subject"])
-            return 2 if _named(said.split(), name) else int(_same(wanted, name))
+            return 2 if _named(said.split(), _words(claim["subject"])) else int(_same(wanted, claim["subject"]))
         return moments.look(self.home, self._facts(), prompt, first, count, session, here,
                             lambda sentences: transcript.earlier(self.home, program, session, folder, sentences))
 
@@ -203,12 +241,17 @@ class Brain:
         """Lines about what changed elsewhere while this conversation was open. about: the subjects it has dealt with."""
         wanted = _words(Path(folder).name)
         return [f"- {fact_line(c)}" for c in moments.changed(self._facts(history=True), added, last, lambda c: (
-            key(c["subject"]) in about or _same(wanted, _words(c["subject"])) or GENERAL.fullmatch(key(c["subject"]))))] if added else []
+            key(c["subject"]) in about or _same(wanted, c["subject"]) or GENERAL.fullmatch(key(c["subject"]))))] if added else []
 
     def dealt(self, text: str) -> set[str]:
         """The subjects whose facts are in this text, or which it names."""
-        said = re.findall(r"\w+", key(text))
-        return {key(c["subject"]) for c in self._facts() if f"- {c['subject']} / " in text or _named(said, _words(c["subject"]))}
+        named = self._subjects(re.findall(r"[^\W_]+", key(text)))
+        return {key(s) for s in {c["subject"] for c in self._facts()} if s in named or f"- {s} / " in text}
+
+    def _subjects(self, said: list[str]) -> set[str]:
+        """The subjects that these words name."""
+        text = f" {' '.join(said)}"
+        return {s for s in {c["subject"] for c in self._facts()} if all(f" {n}" in text for n in _words(s)) and _named(said, _words(s))}
 
     def _reminded(self, today: str, now: list[str] = ()) -> set[str]:
         """The tasks already announced today, in any program; a reminder in every conversation is a nuisance."""
@@ -241,7 +284,7 @@ class Brain:
             chosen = [c for c in rows if c["id"] not in seen and wants(c)]
             seen.update(c["id"] for c in chosen)
             return sorted(sorted(chosen, key=facts._order, reverse=True), key=lambda c: c.get("due", "9999"))
-        left = [c for c in moments.stopped(rows) if _same(wanted, _words(c["subject"]))]
+        left = [c for c in moments.stopped(rows) if _same(wanted, c["subject"])]
         seen.update(c["id"] for c in moments.stopped(rows))
         section("Where work stopped here; go on with it only if the user wants to", [f"- {fact_line(c, 1500)}" for c in left[:3]], 5000)
         section("Recipes the user calls by name; the text comes when they do", [f"- {n.title}" for n in self._recipes()], 400)
@@ -257,9 +300,9 @@ class Brain:
         retired = self.notes.retired()
         visible = sorted((n for n in self.notes.seen().values() if n.id not in retired and not inboxed(n.id)),
                          key=lambda n: n.updated, reverse=True)
-        about = [f"- {fact_line(c)}" for c in pick(lambda c: _same(wanted, _words(c["subject"])))]
+        about = [f"- {fact_line(c)}" for c in pick(lambda c: _same(wanted, c["subject"]))]
         about += [f"- Note {n.id!r} ({n.updated})" for n in visible if wanted
-                  and any(_same(wanted, _words(name)) for name in (n.title, n.meta.get("project", ""), *n.id.split("/")))][:5]
+                  and any(_same(wanted, name) for name in (n.title, n.project, *n.id.split("/")))][:5]
         section(f"About {Path(project).name}", about, 2200)
         if not about:  # doubts about other projects do not belong into this one
             section("To be checked", [f"- {fact_line(c)}" for c in pick(lambda c: c.get("warning"))[:5]], 800)

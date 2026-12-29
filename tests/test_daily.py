@@ -131,3 +131,32 @@ def test_naming_a_project_brings_what_holds_in_it_once(home):
     first = ask("Write Koru an email about our price")
     assert first.index("40 EUR") < first.index("Ece") and "zebra" not in first
     assert ask("Koru'ya bir mail daha yaz") == "" and ask("korular ne kadar güzel") == ""
+
+
+def test_a_folder_that_a_subject_only_mentions_gets_nothing_of_it(home):
+    """Who keeps all work in a folder with their own name would else read about the pupil in every conversation."""
+    brain = Brain(home)
+    facts.record(home, "Exam 2027 - the pupil Selin (not Poppy)", "plan", "seven hours a day", "user", "x")
+    facts.record(home, "Poppy web site and shop", "price", "120 euros", "user", "x")
+    text = brain.session("/work/poppy")
+    assert "120 euros" in text and "seven hours" not in text
+    assert "seven hours" in brain.session("/work/exam-2027")
+
+
+def test_of_a_crowded_project_comes_what_the_message_is_about(home):
+    """Not the newest facts: those are the same for every question."""
+    brain = Brain(home)
+    facts.record(home, "Garden and pool", "pump_repair", "the pump is repaired by Selin", "user", "x", effective_at="2026-01-05")
+    for n in range(12):
+        facts.record(home, "Garden and pool", f"note {n}", f"tree {n} was watered", "user", "x")
+    text, _ = brain.for_prompt("Who does the repair of the pump in the garden, near the pool?")
+    assert text.split("\n- ")[1].startswith("Garden and pool / pump_repair")
+    assert text.count("Garden and pool / ") <= 6
+
+
+def test_an_old_open_task_does_not_come_up_for_a_mere_name(home):
+    brain = Brain(home)
+    facts.record(home, "Poppy", "second video", "is being cut", "user", "x", task="open", effective_at="2026-01-05")
+    facts.record(home, "Poppy", "price", "120 euros", "user", "x")
+    assert "being cut" not in brain.for_prompt("Open the Poppy page on the big screen")[0]
+    assert "being cut" in brain.for_prompt("Poppy: how is the second video?")[0]

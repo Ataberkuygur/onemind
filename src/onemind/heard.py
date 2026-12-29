@@ -76,7 +76,7 @@ def _read(home: Home) -> list:
 def listen(home: Home, prompt: str, program: str) -> None:
     with home.lock():  # several conversations may be going on
         rows = [*_read(home), [time.time(), _plain(prompt)[:50000], program]][-KEPT:]
-        write(home.state / "heard.json", json.dumps(rows, ensure_ascii=False).encode())
+        write(home.state / "heard.json", json.dumps(rows, ensure_ascii=False).encode(), safe=False)
 
 
 def said(home: Home, source: str, value: str = "") -> bool | None:

@@ -8,7 +8,6 @@ from __future__ import annotations
 import datetime as dt
 import json
 import os
-import uuid
 
 from . import heard
 from .store import Home, fact_files, is_link, key
@@ -34,7 +33,9 @@ def _day(value: str, name: str) -> dt.date:
     return day
 
 
-def check(subject, name, value, kind, source, effective_at, task=None, due=None) -> None:
+def check(subject, name, value, kind, source, effective_at, task=None, due=None, asked=None) -> list[str]:
+    from .search import asked_words
+
     for label, text in (("subject", subject), ("key", name), ("value", value)):
         if not str(text or "").strip():
             raise ValueError(f"{label} is empty")
@@ -52,10 +53,13 @@ def check(subject, name, value, kind, source, effective_at, task=None, due=None)
             raise ValueError("due needs an open or waiting task")
     if task == "done" and TRUST[kind] == 1:
         raise ValueError("A guess cannot close a task; record who said or saw that it is done")
+    return asked_words(asked)
 
 
 def claims(home: Home) -> tuple[list[dict], int]:
-    """Every claim ever written, and how many lines could not be read."""
+    """Every claim ever written, and how many lines could not be read. Kept until a file changes; do not change what comes out."""
+    if (now := state(home)) == home.read_facts[0]:
+        return home.read_facts[1]
     found, bad = {}, 0
     for path in fact_files(home):
         for line in path.read_bytes().decode("utf-8", errors="replace").split("\n"):  # splitlines() also cuts at U+2028
@@ -63,12 +67,18 @@ def claims(home: Home) -> tuple[list[dict], int]:
                 continue
             try:
                 claim = json.loads(line)
-                "".join((claim["id"], claim["recorded_at"])), key(claim["subject"] + claim["key"] + claim["value"] + claim["source"])
+                "".join(claim[name] for name in ("id", "recorded_at", "subject", "key", "value", "source"))
                 TRUST[claim["kind"]], _day(claim["effective_at"], "effective_at"), claim.get("due") and _day(claim["due"], "due")
                 found[claim["id"]] = claim
             except (ValueError, KeyError, TypeError):
                 bad += 1
-    return list(found.values()), bad
+    home.read_facts = now, (list(found.values()), bad)
+    return home.read_facts[1]
+
+
+def state(home: Home) -> list:
+    """Different after every change of the facts."""
+    return [(path.name, (stat := path.stat()).st_mtime_ns, stat.st_size) for path in fact_files(home)]
 
 
 def since(home: Home, marks: dict[str, int]) -> tuple[dict[str, int], set[str]]:
@@ -174,14 +184,15 @@ def agenda(home: Home, private: bool = False, today: dt.date | None = None) -> l
 
 
 def record(home: Home, subject: str, name: str, value: str, kind: str, source: str, effective_at: str | None = None,
-           task: str | None = None, due: str | None = None, private: bool = False, typed: bool = False, withdrawn: bool = False) -> dict:
+           task: str | None = None, due: str | None = None, private: bool = False, typed: bool = False, withdrawn: bool = False,
+           asked: list[str] | None = None) -> dict:
     """typed: the user entered this directly, without an AI in between. withdrawn: the user says that this does not hold (any more)."""
     now = not effective_at
     effective_at = effective_at or dt.date.today().isoformat()
-    check(subject, name, value, kind, source, effective_at, task, due)
-    claim = {"id": uuid.uuid4().hex, "subject": subject.strip(), "key": name.strip(), "value": value.strip(), "kind": kind,
+    asked = check(subject, name, value, kind, source, effective_at, task, due, asked)
+    claim = {"id": os.urandom(16).hex(), "subject": subject.strip(), "key": name.strip(), "value": value.strip(), "kind": kind,
              "source": source.strip(), "effective_at": effective_at}
-    claim |= {k: v for k, v in (("task", task), ("due", due), ("private", private)) if v}
+    claim |= {k: v for k, v in (("task", task), ("due", due), ("private", private), ("asked", asked)) if v}
     if TRUST[kind] == 3 and (said := heard.said(home, source, value)) is not None and not typed:
         claim["heard"] = said
         if task in {"done", "cancelled"} and not said:

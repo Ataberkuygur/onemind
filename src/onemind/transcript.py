@@ -245,23 +245,6 @@ def _likely(all_: dict[str, dict], query: str) -> dict[str, dict]:
     return {id: t for id, t in all_.items() if id in chosen}
 
 
-def _likely(all_: dict[str, dict], query: str) -> dict[str, dict]:
-    """Of a very long conversation the turns that have the most words of the question, the last ones first, up to MOST characters."""
-    starts = {w[:4] for w in re.findall(r"\w+", query.lower().translate(PLAIN)) if len(w) > 1 and w not in STOP_PLAIN}
-    hits = {}
-    for id, t in all_.items():
-        text = t["text"].lower()
-        text = text if text.isascii() else text.translate(PLAIN)
-        if n := sum(s in text for s in starts):
-            hits[id] = n
-    chosen, left = set(), MOST
-    for id in sorted(reversed(hits), key=lambda id: -hits[id]):
-        if (left := left - len(all_[id]["text"])) < 0:
-            break
-        chosen.add(id)
-    return {id: t for id, t in all_.items() if id in chosen}
-
-
 def recall(paths: dict[str, Path], query: str, also: str = "", limit: int = 5) -> list[dict]:
     """The passages of these conversations that fit best, in the order they were said: a later one may correct an earlier one."""
     index, all_ = Index(":memory:"), {}

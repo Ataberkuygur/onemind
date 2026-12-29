@@ -6,7 +6,7 @@ import time
 
 import pytest
 
-from onemind import facts, sync
+from onemind import facts, store, sync
 from onemind.notes import Notes
 from onemind.store import Home
 
@@ -129,20 +129,20 @@ def test_the_command_remembers_the_computer(home, there, capsys):
 def test_it_starts_by_itself_but_not_all_the_time(home, monkeypatch):
     started = []
     monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: started.append(a))
-    sync.soon(home)
+    store.soon(home)
     assert not started  # no other computer
     sync._keep(home, "mill", {"last": "today"})
-    sync.soon(home)
-    sync.soon(home)
+    store.soon(home)
+    store.soon(home)
     assert len(started) == 1  # the one that is about to start brings this change too
     (home.state / "sync.due").unlink()
-    sync.soon(home, 60)
+    store.soon(home, 60)
     assert len(started) == 1
-    sync.soon(home)
+    store.soon(home)
     assert len(started) == 2
     (home.state / "sync.due").unlink()
     sync._keep(home, "mill", {"last": "today", "error": "off", "tried": time.time()})
-    sync.soon(home)
+    store.soon(home)
     assert len(started) == 2
 
 

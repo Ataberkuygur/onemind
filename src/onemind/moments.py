@@ -5,6 +5,7 @@ asks, the user decides.
 """
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import re
 
@@ -28,6 +29,10 @@ ENDED = re.compile(r"\b(tesekkur\w*|sag ?ol\w*|eyvallah|eline saglik|bitti|bugun
 WRONG = re.compile(r"\b([bs]?oyle (yapma|olmaz|degil|istem|deme)\w*|kac (kere|kez|defa) (soyle|de)\w*|sana (demistim|soylemistim|dedim)|(yine|gene) ayni\w* (hata|sey)\w*|"
                    r"yanlis (yap|anla)\w*|not like (that|this)|i (already )?told you|how (many times|often) do i|(that is|that s|thats) not what i|(the )?same mistake)\b")
 ALWAYS = re.compile(r"\b(bundan (sonra|boyle)|her zaman|hicbir zaman|asla|bir daha|from now on|always|never|ever again)\b")
+
+ASKS_DAY = re.compile(r"\b(ne(ler)? (var|vardi|yap\w+)|yap(mam|acag|ilacak)\w*|isler?im\w*|planla\w*|bos (mu\w*|gun\w*)|musait\w*|bekliyor|what s (on|up|due|next)|what (is|do|have) (on|due|i)\b.*|to do|am i free|agenda|schedule)\b")
+WEEK = "pazartesi|monday sali|tuesday carsamba|wednesday persembe|thursday cuma|friday cumartesi|saturday pazar|sunday".split()
+MONTHS = "ocak|january subat|february mart|march nisan|april mayis|may haziran|june temmuz|july agustos|august eylul|september ekim|october kasim|november aralik|december".split()
 
 
 def stopped(rows: list[dict]) -> list[dict]:
@@ -66,6 +71,39 @@ def go_on(rows: list[dict], said: str, rest: list[str], here, talks=lambda sente
     said = ("Nothing on this computer has the name that the user gave. Say so in one line; it may be on another computer or in another program, where they can go on with it. " if unknown else "")
     return (f"The user wants to go on, and it is not certain with what. Do nothing yet and do not choose for them. {said}Ask in one short question which one, in plain words, by name, "
             f"without ids and folders, the most likely first (the same work may stand here twice; name it once).{f' When they have answered, {get}.' if get else ''}\n{lines}")
+
+
+def days(prompt: str, today: dt.date) -> tuple[dt.date, dt.date] | None:
+    """The first and the last day that somebody asks about: 'what is on tomorrow?', 'bu hafta ne var?'"""
+    said, day = " ".join(re.findall(r"\w+", key(prompt))), dt.timedelta(days=1)
+    if len(said.split()) > 25 or not ASKS_DAY.search(said):
+        return None
+
+    def has(words: str) -> re.Match | None:
+        return re.search(rf"\b({words})\b", said)
+    monday = today - today.weekday() * day
+    if has(r"hafta ?sonu\w*|weekend"):
+        return max(today, monday + 5 * day), monday + 6 * day
+    if has(r"(gelecek|onumuzdeki|next) (hafta\w*|week)|haftaya(?! \w+(si|sali|ba|be|ma|ar)\b)"):
+        return monday + 7 * day, monday + 13 * day
+    if has(r"(bu|this) (hafta\w*|week)"):
+        return today, monday + 6 * day
+    if has(r"yarin\w*|tomorrow"):
+        return today + day, today + day
+    if has(r"bugun\w*|today"):
+        return today, today
+    for number, names in enumerate(MONTHS, 1):
+        if found := re.search(rf"\b(?:(\d{{1,2}}) (?:{names})\w{{0,3}}|(?:{names}) (\d{{1,2}}))\b", said):
+            for year in (today.year, today.year + 1):
+                with contextlib.suppress(ValueError):  # 31 February
+                    if (that := dt.date(year, number, int(found[1] or found[2]))) >= today - 60 * day:  # '5 January' in December is the next one
+                        return that, that
+            return None
+    for number, names in enumerate(WEEK):
+        if has(rf"(?:{names})(?:y?[ea]|n?[iu]n?|gun\w*|s)?"):
+            that = today + (number - today.weekday()) % 7 * day
+            return that, that
+    return None
 
 
 def lasting(source: str) -> bool:

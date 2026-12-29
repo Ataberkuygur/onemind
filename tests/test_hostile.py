@@ -282,7 +282,7 @@ def test_a_date_typed_by_hand_is_reported_not_fatal(home):
 def test_a_damaged_index_is_made_again(home, notes):
     notes.add("Kombi", "1,5 bar")
     Brain(home).index().db.close()
-    (home.state / "index.sqlite3").write_bytes(b"not a database, but long enough to look like one" * 50)
+    next(home.state.glob("index-*.sqlite3")).write_bytes(b"not a database, but long enough to look like one" * 50)
     assert Brain(home).search("kombi")
 
 

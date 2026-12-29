@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 from . import __version__, facts, store
-from .sync import computers, soon
+from .store import computers, soon
 
 SOURCE = "git+https://github.com/Ataberkuygur/onemind"
 
@@ -111,6 +111,8 @@ def update(source: str) -> None:
     if subprocess.run([uv, "pip", "install", "--python", sys.executable, "--reinstall-package", "onemind", source], cwd=sys.prefix).returncode:
         raise ValueError("the update did not work; the reason is above")
     subprocess.run([sys.executable, "-P", "-m", "onemind", "--version"])
+    # a new version may have to index every note again; that is too long for the first message to wait for
+    subprocess.run([sys.executable, "-P", "-m", "onemind", "search", "onemind"], stdout=subprocess.DEVNULL)
     print("Updated. An AI program that is open now uses the new version after its next start.")
 
 
@@ -149,6 +151,8 @@ def main(argv: list[str] | None = None) -> int:
     add("due", "show open tasks due today or earlier")
     add("web", "see your facts, tasks and notes in the browser")
     add("import", "bring in conversations exported from ChatGPT or Claude", (("file",), dict(type=Path)))
+    add("enrich", "let Claude or Codex add search words to older notes, so that they are found in other words too",
+        (("program",), dict(nargs="?", default="", choices=["", "claude", "codex"])))
     add("unlock", "let the AI read private notes for a while", (("minutes",), dict(nargs="?", type=float, default=15)))
     add("lock", "close private notes again")
     add("backup", "make a checked backup now")
@@ -201,6 +205,10 @@ def main(argv: list[str] | None = None) -> int:
     elif args.job == "import":
         from .importer import run
         print(run(home, args.file))
+        soon(home)
+    elif args.job == "enrich":
+        from .enrich import run
+        print(run(home, args.program))
         soon(home)
     else:
         from .brain import Brain

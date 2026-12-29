@@ -83,6 +83,16 @@ def test_the_inbox_is_marked_and_not_pushed(home):
     assert "Inbox: 1 captured" in brain.session() and name.startswith("inbox/")
 
 
+def test_search_phrases_through_mcp(home):
+    _, out = talk([
+        ("add_note", {"title": "Papatya", "body": "Balcony", "asked": ["pergola"]}),
+        ("update_note", {"name": "Papatya", "body": "Terrace", "asked": ["gazebo"]}),
+        ("record_fact", dict(subject="Poppy", key="place", value="Garden", kind="user", source="chat", asked=["orchard"])),
+        ("search", {"query": "pergola"}), ("search", {"query": "gazebo"}), ("search", {"query": "orchard"})])
+    assert not any(r.isError for r in out)
+    assert all("Terrace" in text(r) for r in out[3:5]) and "Garden" in text(out[5])
+
+
 def test_a_second_wording_finds_what_the_first_misses(home, notes):
     notes.add("Araç", "Triger kayışı 90 binde değişecek.")
     brain = Brain(home)

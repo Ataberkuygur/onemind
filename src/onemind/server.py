@@ -13,7 +13,7 @@ from . import facts, heard, store, transcript
 from .brain import GENERAL, Brain, fact_line
 from .hooks import HOOKED
 from .moments import LEFT, lasting
-from .sync import soon
+from .store import soon
 
 INSTRUCTIONS = """OneMind is the user's memory: Markdown notes, and facts that carry who said them, when, and what they replaced.
 Call get_context once when a conversation starts, unless a text that begins with "OneMind, the user's own notes" is already
@@ -85,17 +85,19 @@ def build(brain: Brain | None = None) -> FastMCP:
 
     @tool(writes=True)
     def add_note(title: str, body: str, kind: str = "inference", source: str = "", private: bool = False,
-                 tags: list[str] | None = None, folder: str = "") -> dict:
-        """Create a note. kind: user, decision, observation, inference or proposal; the first three need a source."""
-        return saved(brain.notes.add(title, body, kind, source, private, tags, folder))
+                 tags: list[str] | None = None, folder: str = "", asked: list[str] | None = None) -> dict:
+        """Create a note. kind: user, decision, observation, inference or proposal; the first three need a source.
+        Always fill asked with up to 12 short search phrases missing from the text (synonyms, category, purpose, translations)."""
+        return saved(brain.notes.add(title, body, kind, source, private, tags, folder, asked))
 
     @tool(writes=True)
     def update_note(name: str, body: str = "", mode: str = "append", kind: str = "inference", source: str = "",
-                    expected_revision: str = "") -> dict:
-        """mode: append (default), replace (needs expected_revision from get_note), or archive (hide it, keep the file)."""
+                    expected_revision: str = "", asked: list[str] | None = None) -> dict:
+        """mode: append (default), replace (needs expected_revision from get_note), or archive (hide it, keep the file).
+        Always fill asked with up to 12 short search phrases missing from the text (synonyms, category, purpose, translations)."""
         if mode == "archive":
             return saved(brain.notes.archive(name))
-        return saved(brain.notes.update(name, body, mode, kind, source, expected_revision or None))
+        return saved(brain.notes.update(name, body, mode, kind, source, expected_revision or None, asked))
 
     @tool(writes=True)
     def link_notes(name: str, to: str, relation: str = "related") -> dict:
@@ -104,16 +106,17 @@ def build(brain: Brain | None = None) -> FastMCP:
 
     @tool(writes=True)
     def record_fact(subject: str, key: str, value: str, kind: str, source: str, effective_at: str = "", task: str = "",
-                    due: str = "", private: bool = False) -> dict:
+                    due: str = "", private: bool = False, asked: list[str] | None = None) -> dict:
         """Record something that can change. The same subject and key again replaces the old value and keeps it as history,
         unless the new source is weaker. source: for user and decision the user's exact words in
         double quotes, which are checked against what they typed; otherwise a file or a URL.
-        effective_at: the day it became true (default today). task: open, waiting, done or cancelled. due: a date."""
+        effective_at: the day it became true (default today). task: open, waiting, done or cancelled. due: a date.
+        Always fill asked with up to 12 short search phrases missing from the text (synonyms, category, purpose, translations)."""
         if GENERAL.fullmatch(store.key(subject)) and kind not in ("inference", "proposal") and not (lasting(source) or heard.agreed(brain.home, source)):
             raise ValueError("Not saved: every AI would follow this from now on, and the user did not say that it is to last. If it was meant for this one reply or task, "
                              "leave it at that. Otherwise do what they ask now and end your reply with one short question: shall this hold from now on, everywhere? "
                              "Only after their yes call record_fact again; source = their wish and their yes, each in double quotes.")
-        return facts.record(brain.home, subject, key, value, kind, source, effective_at or None, task or None, due or None, private)
+        return facts.record(brain.home, subject, key, value, kind, source, effective_at or None, task or None, due or None, private, asked=asked)
 
     @tool()
     def recall(query: str = "", also: str = "", conversation: str = "", limit: int = 5) -> dict:

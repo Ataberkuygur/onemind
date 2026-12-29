@@ -1,6 +1,6 @@
 [project]
 name = "onemind"
-version = "1.5.3"
+version = "1.6.0"
 description = "Tell one AI, they all know: one memory for all your AIs that keeps your decisions apart from their guesses."
 readme = "README.md"
 license = "MIT"

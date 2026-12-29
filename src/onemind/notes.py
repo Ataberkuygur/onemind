@@ -3,16 +3,27 @@ from __future__ import annotations
 
 import contextlib
 import datetime as dt
+import functools
+import json
 import os
 import re
+import time
 import unicodedata
-from dataclasses import dataclass, field
 from pathlib import Path
 
-import yaml
-
-from . import heard
-from .store import PRIVATE_NAMES, Conflict, Home, digest, inside, key, markdown, write
+from . import __version__, heard
+from .search import asked_words
+from .store import (
+    PRIVATE_NAMES,
+    Conflict,
+    Home,
+    digest,
+    inside,
+    key,
+    markdown,
+    own,
+    write,
+)
 
 RELATIONS = {"related": "related", "part_of": "has_part", "depends_on": "needed_by", "supersedes": "superseded_by",
              "contradicts": "contradicts", "caused_by": "led_to"}
@@ -30,35 +41,77 @@ UNCLOSED = re.compile(r"""\A\ufeff?\s*---[ \t]*\r?\n(?:(?:[ \t]*(?:\#.*)?\r?\n)*
 MARKED = re.compile(r"""(?i)\A(?:[ \t]*(?:---|\#.*|-[ \t].*|["']?[\w-]+["']?[ \t]*:.*)?\n)*?[ \t]*["']?(?:(?:private|sensitive|[oö]zel|gizli)["']?[ \t]*:"""
                     r"""(?:[^\S\n]|["'])*(?:true|yes|on|1|evet)\b|(?:scope|visibility)["']?[ \t]*:(?:[^\S\n]|["'])*(?:private|personal|restricted|unclassified)\b"""
                     r"""|(?:tags?|etiket(?:ler)?)["']?[ \t]*:.*(?<![\w/-])(?:private|[oö]zel)(?![\w-]))""")
-Loader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+TEXT = ("raw", "meta", "body", "head")
+KNOWN = ("broken", "links", "revision", "title", "updated", "aliases", "asked", "project", "scoped", "state", "marked")  # asked of every note for every message
 
 
-@dataclass
 class Note:
-    id: str  # the path below the notes folder, without .md
-    path: Path
-    raw: bytes
-    meta: dict
-    body: str
-    broken: bool = False
-    links: list[tuple[str, str]] = field(default_factory=list)  # (target as written, relation)
-    head: str = ""  # the lines between ---, where YAML takes "tags: #private" for a comment
+    """What is known of a note. One that has not changed since an earlier start comes without its text, which is read when somebody needs it.
 
-    @property
+    id: the path below the notes folder, without .md. links: (target as written, relation).
+    head: the lines between ---, where YAML takes "tags: #private" for a comment."""
+
+    def __init__(self, id: str, path: Path, **known):
+        self.id, self.path = id, path
+        self.__dict__.update(known)
+
+    def __getattr__(self, name: str):
+        if name not in TEXT:
+            raise AttributeError(name)
+        now = parse(self.id, self.path, self.path.read_bytes())
+        if now.revision != self.revision:  # it may just have been made private
+            raise Conflict(f"{self.id} changed while it was being read; try again")
+        self.__dict__.update({part: getattr(now, part) for part in TEXT})
+        return self.__dict__[name]
+
+    @functools.cached_property
+    def asked(self) -> list[str]:
+        value = self.meta.get("asked")
+        return [w for w in value if isinstance(w, str)] if isinstance(value, list) else []
+
+    @functools.cached_property
     def title(self) -> str:
         first = re.search(r"^#\s+(.+)$", self.body, re.M)
         return str(self.meta.get("title") or (first and first[1].strip()) or self.path.stem)
 
-    @property
+    @functools.cached_property
     def updated(self) -> str:
         for name in ("updated", "date", "created"):
             if found := re.match(r"\d{4}-\d\d-\d\d", str(self.meta.get(name) or "")):
                 return found[0]
         return dt.date.fromtimestamp(self.path.stat().st_mtime).isoformat()
 
-    @property
+    @functools.cached_property
     def revision(self) -> str:
         return digest(self.raw)[:16]
+
+    @functools.cached_property
+    def aliases(self) -> list[str]:
+        return [str(a) for a in _list(self.meta.get("aliases"))]
+
+    @functools.cached_property
+    def project(self) -> str:
+        return str(self.meta.get("project") or "")
+
+    @functools.cached_property
+    def scoped(self) -> bool:
+        return bool(self.meta.get("scope"))
+
+    @functools.cached_property
+    def state(self) -> str:
+        """Why it no longer holds, if it says so itself."""
+        return next((str(s) for s in (self.meta.get("lifecycle"), self.meta.get("status")) if str(s).lower() in RETIRED), "")
+
+    @functools.cached_property
+    def marked(self) -> bool:
+        """Private by what stands in it or by its folder."""
+        meta = {str(name).lower(): value for name, value in self.meta.items()}
+        marked = (self.broken or MARKED.match(self.head) or MARKED.match(self.body) or str(meta.get("scope")).lower() in PRIVATE_SCOPES
+                  or str(meta.get("visibility")).lower() == "private"
+                  or any(str(meta.get(name)).lower() in {"true", "yes", "1", "evet"} for name in ("private", "sensitive", "özel", "ozel", "gizli")))
+        tags = [tag for name in ("tags", "tag", "etiketler", "etiket") for item in _list(meta.get(name)) for tag in re.split(r"[,\s]+", str(item))]
+        names = [*self.id.split("/")[:-1], *(tag.lstrip("#").split("/")[0] for tag in (*tags, *TAG.findall(self.head), *TAG.findall(self.body)))]
+        return bool(marked or any(key(name) in PRIVATE_NAMES for name in names))
 
 
 def inboxed(id: str) -> bool:
@@ -77,13 +130,14 @@ def parse(id: str, path: Path, raw: bytes) -> Note:
     if not head and UNCLOSED.match(text):
         broken = True
     if head:
+        import yaml
         try:
-            meta = yaml.load(head[1], Loader) or {}
+            meta = yaml.load(head[1], getattr(yaml, "CSafeLoader", yaml.SafeLoader)) or {}
         except (yaml.YAMLError, ValueError):
             meta = None
         if not isinstance(meta, dict):
             meta, broken = {}, True  # we cannot tell whether it was marked private, so it is treated as private
-    note = Note(id, path, raw, meta, (text[head.end():] if head else text.removeprefix("\ufeff")), broken,
+    note = Note(id, path, raw=raw, meta=meta, body=text[head.end():] if head else text.removeprefix("\ufeff"), broken=broken, links=[],
                 head=head[1] if head else "")
     for item in _list(meta.get("links")):
         if isinstance(item, dict) and item.get("to"):
@@ -108,6 +162,7 @@ def with_meta(note: Note, **changes) -> str:
             skipping = line.partition(":")[0].strip() in changes and line[:1] not in (" ", "\t", "#")
         if not skipping:
             kept.append(line)
+    import yaml
     for name, value in changes.items():
         kept += yaml.safe_dump({name: value}, allow_unicode=True, sort_keys=False).splitlines()
     text = "---\n" + "\n".join(kept) + "\n---\n" + (text[head.end():] if head else text)
@@ -126,18 +181,34 @@ class Notes:
         if self._still:
             return self._all
         fresh, start, rules = {}, len(str(self.home.notes)) + 1, self.home.settings().get("unlabelled")
+        kept = self._kept() if self._all is None else {}
         for name, stat in markdown(self.home.notes):
-            stamp, known = (stat.st_ino, stat.st_ctime_ns, stat.st_mtime_ns, stat.st_size), self._cache.get(name)
+            stamp, known, id = [stat.st_ino, stat.st_ctime_ns, stat.st_mtime_ns, stat.st_size], self._cache.get(name), name[start:-3].replace(os.sep, "/")
+            if not known and id in kept:
+                known = kept[id][0], Note(id, Path(name), **kept[id][1])
             try:
-                fresh[name] = known if known and known[0] == stamp else (
-                    stamp, parse(name[start:-3].replace(os.sep, "/"), Path(name), Path(name).read_bytes()))
+                fresh[name] = known if known and known[0] == stamp else (stamp, parse(id, Path(name), Path(name).read_bytes()))
             except OSError:
                 continue
         if self._all is None or rules != self._rules or len(fresh) != len(self._cache) or any(self._cache.get(n) is not v for n, v in fresh.items()):
             self._cache, self._rules = fresh, rules
             self._all = {note.id: note for _, note in sorted(fresh.values(), key=lambda v: v[1].id)}
             self._derived: dict = {}
+            self._keep({note.id: [stamp, {name: getattr(note, name) for name in KNOWN}] for stamp, note in fresh.values()
+                        if time.time() - stamp[2] / 1e9 > 2}, kept)  # a file may change twice within one tick of its clock
         return self._all
+
+    def _kept(self) -> dict:
+        """What an earlier start knew of the notes, so that not every message has to read them all."""
+        try:
+            return dict(json.loads(own(self.home, "notes.json", __version__).read_text("utf-8"))["notes"])  # another version may see marks of privacy that this one does not
+        except (OSError, ValueError, KeyError, TypeError):
+            return {}
+
+    def _keep(self, notes: dict, kept: dict) -> None:
+        if notes != kept:
+            with contextlib.suppress(OSError):  # a help, nothing that may fail
+                write(own(self.home, "notes.json", __version__), json.dumps({"notes": notes}, ensure_ascii=False).encode(), safe=False)
 
     @contextlib.contextmanager
     def still(self):
@@ -158,18 +229,7 @@ class Notes:
 
     def private(self, note: Note) -> bool:
         self.all()
-        unlabelled = key(self._rules) == "private" and not note.meta.get("scope")
-        return self.marked(note) or unlabelled or self.home.hides
-
-    @staticmethod
-    def marked(note: Note) -> bool:
-        meta = {str(name).lower(): value for name, value in note.meta.items()}
-        marked = (note.broken or MARKED.match(note.head) or MARKED.match(note.body) or str(meta.get("scope")).lower() in PRIVATE_SCOPES
-                  or str(meta.get("visibility")).lower() == "private"
-                  or any(str(meta.get(name)).lower() in {"true", "yes", "1", "evet"} for name in ("private", "sensitive", "özel", "ozel", "gizli")))
-        tags = [tag for name in ("tags", "tag", "etiketler", "etiket") for item in _list(meta.get(name)) for tag in re.split(r"[,\s]+", str(item))]
-        names = [*note.id.split("/")[:-1], *(tag.lstrip("#").split("/")[0] for tag in (*tags, *TAG.findall(note.head), *TAG.findall(note.body)))]
-        return bool(marked or any(key(name) in PRIVATE_NAMES for name in names))
+        return note.marked or key(self._rules) == "private" and not note.scoped or self.home.hides
 
     def hidden(self) -> set[str]:
         """Private notes, whether or not the lock is open."""
@@ -195,7 +255,7 @@ class Notes:
     def _make_names(self, unlocked: bool) -> dict[str, list[str]]:
         names: dict[str, list[str]] = {}
         for note in self.seen().values():
-            for name in {key(note.id), key(note.path.stem), key(note.title), *(key(a) for a in _list(note.meta.get("aliases")))}:
+            for name in {key(note.id), key(note.path.stem), key(note.title), *map(key, note.aliases)}:
                 names.setdefault(name, []).append(note.id)
         return names
 
@@ -215,10 +275,10 @@ class Notes:
         return self._view("graph", self._make_graph)
 
     def _make_graph(self, unlocked: bool) -> list[tuple[str, str, str]]:
-        names, edges = self._view("names", self._make_names, unlocked), []
-        for note in self.seen().values():
+        names, edges, everything = self._view("names", self._make_names, unlocked), [], self.seen(unlocked)
+        for note in everything.values():
             for target, relation in note.links:
-                exact = next((t for t in (target, target.removesuffix(".md")) if t in self.seen()), None)
+                exact = next((t for t in (target, target.removesuffix(".md")) if t in everything), None)
                 found = [exact] if exact else names.get(key(target.removesuffix(".md")), [])
                 if len(found) == 1 and found[0] != note.id:
                     edges.append((note.id, relation, found[0]))
@@ -229,8 +289,7 @@ class Notes:
         return self._view("retired", self._make_retired)
 
     def _make_retired(self, unlocked: bool) -> dict[str, str]:
-        gone = {note.id: str(state) for note in self.seen().values()
-                for state in (note.meta.get("status"), note.meta.get("lifecycle")) if str(state).lower() in RETIRED}
+        gone = {note.id: note.state for note in self.seen().values() if note.state}
         if not any(relation == "supersedes" for note in self.seen().values() for _, relation in note.links):
             return gone  # spares resolving every link, which most people never need here
         edges = {(a, b) for a, relation, b in self._view("graph", self._make_graph, unlocked)
@@ -249,9 +308,9 @@ class Notes:
         return f"*{dt.date.today()} · {kind}" + (f" · {' '.join(source.split())}*" if source else "*")
 
     def add(self, title: str, body: str, kind: str = "inference", source: str | None = None, private: bool = False,
-            tags: list[str] | None = None, folder: str = "") -> Note:
+            tags: list[str] | None = None, folder: str = "", asked: list[str] | None = None) -> Note:
         evidence, title = self._evidence(kind, source), " ".join(title.split())
-        private = private or self.marked(parse("", self.home.notes, body.strip().encode(errors="replace")))  # pasted with its own marks
+        private = private or parse("", self.home.notes, body.strip().encode(errors="replace")).marked  # pasted with its own marks
         stem = " ".join(re.sub(r'[<>:"/\\|?*\x00-\x1f#^\[\]]+', " ", title).split()).strip(" .")[:100].strip()
         if not stem:
             raise ValueError("The title has no usable characters")
@@ -267,7 +326,8 @@ class Notes:
         path = inside(self.home.notes, place / f"{stem}.md")
         today = dt.date.today().isoformat()
         meta = {"title": title, "created": today, "updated": today}
-        meta |= {k: v for k, v in (("private", private), ("tags", tags)) if v}
+        meta |= {k: v for k, v in (("private", private), ("tags", tags), ("asked", asked_words(asked))) if v}
+        import yaml
         text = f"---\n{yaml.safe_dump(meta, allow_unicode=True, sort_keys=False)}---\n# {title}\n\n{body.strip()}\n\n{evidence}\n"
         with self.home.lock():
             if path.parent.exists() and any(key(p.stem) == key(stem) for p in path.parent.iterdir() if p.suffix.lower() == ".md"):
@@ -276,7 +336,7 @@ class Notes:
         return self.all()[path.relative_to(self.home.notes).with_suffix("").as_posix()]
 
     def update(self, name: str, body: str, mode: str = "append", kind: str = "inference", source: str | None = None,
-               expected_revision: str | None = None) -> Note:
+               expected_revision: str | None = None, asked: list[str] | None = None) -> Note:
         if mode not in {"append", "replace"}:
             raise ValueError("mode must be append or replace")
         if mode == "replace" and not expected_revision:
@@ -288,7 +348,8 @@ class Notes:
             note = self.find(name)
             if expected_revision and expected_revision != note.revision:
                 raise Conflict(f"{note.id} changed since you read it; read it again")
-            text = with_meta(note, updated=dt.date.today().isoformat())
+            words = asked_words([*(asked or []), *note.asked])  # when there are too many, the new ones know better
+            text = with_meta(note, updated=dt.date.today().isoformat(), **({"asked": words} if words != note.asked else {}))
             if mode == "replace":
                 text = text[:HEAD.match(text).end()] + f"{body.strip()}\n\n{evidence}\n"
             else:
@@ -298,7 +359,7 @@ class Notes:
 
     def _save(self, note: Note, text: str) -> None:
         after = parse("", note.path, text.encode())  # without its folder, which it may leave one day
-        if self.marked(parse("", note.path, note.raw)) and not self.marked(after):
+        if parse("", note.path, note.raw).marked and not after.marked:
             text = with_meta(after, private=True)  # the mark that hid it was in the part that is gone
         write(note.path, text.encode(), expected=note.raw)
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import contextlib
 import datetime as dt
+import functools
 import hashlib
 import json
 import math
@@ -11,10 +12,7 @@ import re
 import sys
 import threading
 import time
-import tomllib
 import unicodedata
-import uuid
-import zipfile
 from pathlib import Path
 
 KEEP_BACKUPS = 14
@@ -28,8 +26,15 @@ class Conflict(ValueError):
 
 def key(text) -> str:
     """One spelling for comparing names: 'İzmir', 'IZMIR' and 'izmir' are the same."""
-    text = unicodedata.normalize("NFKD", str(text).replace("ı", "i").replace("İ", "i")).casefold()
-    return " ".join("".join(c for c in text if not unicodedata.combining(c)).split())
+    return _key(str(text))
+
+
+@functools.lru_cache(20000)  # the same names are compared thousands of times for one message
+def _key(text: str) -> str:
+    text = unicodedata.normalize("NFKD", text.replace("ı", "i").replace("İ", "i")).casefold()
+    for mark in filter(unicodedata.combining, set(text)):
+        text = text.replace(mark, "")
+    return " ".join(text.split())
 
 
 def digest(data: bytes) -> str:
@@ -64,18 +69,22 @@ class Home:
         # By the folder itself, not by how its path was typed: ~/Wiki and ~/wiki are one folder on macOS and Windows.
         self.state = _state_root() / digest(f"{key(self.root.name)} {self.root.stat().st_ino}".encode())[:16]
         self._thread, self._depth = threading.RLock(), 0
+        self.read_facts: tuple = None, ([], 0)  # see facts.claims()
         self.listens = ""  # the program this process serves, if its hook shows us what the user types
 
     def settings(self) -> dict:
         """Read each time: a server runs for days, and must hide notes from the moment the user asks for it."""
         try:
-            return tomllib.loads((self.root / "onemind.toml").read_text("utf-8-sig"))
+            text = (self.root / "onemind.toml").read_text("utf-8-sig")
         except FileNotFoundError:
             return {}
+        import tomllib  # here and below: what a message does not need must not make it wait
+        try:
+            return tomllib.loads(text)
         except ValueError as error:
             raise ValueError(f"{self.root / 'onemind.toml'} cannot be read: {error}") from error
 
-    @property
+    @functools.cached_property
     def hides(self) -> bool:
         """The notes lie in a folder called private, so all of them are."""
         inside = self.notes.is_relative_to(self.root)
@@ -125,7 +134,7 @@ class Home:
         if not path.exists():
             with self.lock():
                 if not path.exists():
-                    write(path, uuid.uuid4().hex[:8].encode())
+                    write(path, os.urandom(4).hex().encode())
         return path.read_text("ascii")
 
     # Private notes. The model cannot open them: only the person can, from a terminal, for a while.
@@ -212,17 +221,19 @@ def markdown(root: Path, strict: bool = False):
                     yield entry.path, entry.stat()
 
 
-def write(path: Path, data: bytes, expected: bytes | None = None, new: bool = False) -> None:
-    """Replace a file in one step. With `expected`, refuse if someone else changed it meanwhile; with `new`, if it exists."""
+def write(path: Path, data: bytes, expected: bytes | None = None, new: bool = False, safe: bool = True) -> None:
+    """Replace a file in one step. With `expected`, refuse if someone else changed it meanwhile; with `new`, if it exists.
+    safe: wait until the disk has it. What may be lost when the power fails is not worth that wait."""
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists() and not os.access(path, os.W_OK):
         raise PermissionError(f"{path.name} is read-only; nothing was changed")
-    temp = path.with_name(f".{uuid.uuid4().hex}.tmp")
+    temp = path.with_name(f".{os.urandom(16).hex()}.tmp")
     try:
         with open(os.open(temp, os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_BINARY", 0), 0o600), "wb") as file:
             file.write(data)
-            file.flush()
-            os.fsync(file.fileno())
+            if safe:
+                file.flush()
+                os.fsync(file.fileno())
         if os.name != "nt" and path.exists():
             temp.chmod(path.stat().st_mode & 0o777)
         for wait in (0.02, 0.05, 0.1, 0.3, 0.6, 1, None):
@@ -256,6 +267,7 @@ def _backup_files(home: Home) -> dict[str, Path]:
 
 def backup(home: Home) -> Path:
     """A plain ZIP of every note and fact, read back and checked before it counts. Attachments are not included."""
+    import zipfile
     with home.lock():
         home.backups.mkdir(parents=True, exist_ok=True)
         final = home.backups / f"onemind-{home.state.name[:8]}-{dt.datetime.now():%Y%m%d-%H%M%S-%f}.zip"
@@ -289,6 +301,7 @@ def backups(home: Home) -> list[Path]:
 
 
 def verify(path: Path) -> int:
+    import zipfile
     with zipfile.ZipFile(path) as archive:
         manifest = json.loads(archive.read("manifest.json"))
         for name, expected in manifest.items():
@@ -299,6 +312,8 @@ def verify(path: Path) -> int:
 
 def restore(path: Path, target: Path) -> int:
     """Into an empty folder only: a restore never overwrites notes."""
+    import tomllib
+    import zipfile
     count, target = verify(path), target.expanduser().resolve()
     if target.exists() and any(target.iterdir()):
         raise ValueError(f"{target} is not empty")
@@ -322,6 +337,17 @@ def restore(path: Path, target: Path) -> int:
     return count
 
 
+def own(home: Home, name: str, version) -> Path:
+    """A file of the state folder that only this version uses. After an update, programs that are still open go on with theirs;
+    sharing one, each would throw away what the other has made. What nobody has open any more goes."""
+    path = home.state / name.replace(".", f"-{version}.", 1)
+    if not path.exists():
+        for old in home.state.glob(name.replace(".", "*.", 1)):
+            with contextlib.suppress(OSError):  # Windows keeps one that is open
+                old.unlink()
+    return path
+
+
 def daily_backup(home: Home) -> None:
     def due() -> bool:
         return not (made := backups(home)) or time.time() - made[-1].stat().st_mtime > 86400
@@ -341,5 +367,32 @@ def keep(home: Home, name: str, change):
             old = None
         new, result = change(old)
         if new != old:
-            write(path, json.dumps(new).encode())
+            write(path, json.dumps(new).encode(), safe=False)
     return result
+
+
+REST = 300  # seconds: leave a computer that is off alone
+
+
+def computers(home: Home) -> dict[str, dict]:
+    """{host: {"last": when it worked, "error": why it did not since}}"""
+    try:
+        return json.loads((home.state / "computers.json").read_text("utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def soon(home: Home, every: float = 0) -> None:
+    """Start a sync in the background, unless one is about to start, one ran in the last `every` seconds, or nobody answers."""
+    known, now = computers(home), time.time()
+    if not known or all(now - e.get("tried", 0) < REST for e in known.values()):
+        return
+    due, ran = home.state / "sync.due", home.state / "sync.lock"
+    if any(p.exists() and now - p.stat().st_mtime < age for p, age in ((due, 60), (ran, every))):
+        return
+    due.touch()
+    ran.touch()
+    import subprocess
+    options = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {"start_new_session": True}
+    subprocess.Popen([sys.executable, "-m", "onemind", "--home", str(home.root), "sync", "--quiet"], stdin=subprocess.DEVNULL,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **options)

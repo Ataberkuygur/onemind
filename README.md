@@ -25,7 +25,9 @@ A plain memory keeps the latest text. OneMind keeps the evidence. A guess of the
 - **Learns from "not like that".** It puts it right, then asks whether that should hold from now on. After your yes every program knows.
 - **Holds you to your decisions.** Ask for something you once ruled out, and it tells you before it starts.
 - **One memory on all your computers.** `onemind sync other-computer`, once. From then on they keep each other up to date, directly, without a cloud.
-- **Speaks by itself, and only when needed.** In Claude Code and Codex, name a project and the AI gets what holds in it, once per conversation. Any other message gets a note only when one clearly fits.
+- **Speaks by itself, and only when needed.** In Claude Code and Codex, name a project and the AI gets what holds in it, first what your message is about, once per conversation. Any other message gets a note only when one clearly fits.
+- **Found in other words too.** The AI that saves something also writes down the words you may ask with later: the everyday word, the purpose, the other language. `onemind enrich` does the same for notes you already have.
+- **Knows your day.** Ask "what do I have tomorrow?" or "what is on this week?" in Claude Code or Codex and get the dated tasks of all projects.
 - **Knows how you want things.** "Keep my mails short, start with Hi" opens every conversation in Claude Code and Codex; other programs get it when they ask OneMind.
 - **You have the last word.** `onemind web` shows what was saved today. Change it, take it back, or add a fact yourself. A guess stays out of focus until you confirm it.
 - **Goes along to your phone.** Copy a project as text into ChatGPT, Gemini or any other app that cannot connect. Nothing private is in it.
@@ -64,6 +66,7 @@ To update, run `onemind update`. Your AI programs may stay open; each uses the n
 | `onemind facts poppy --history` | every value, who said it and when |
 | `onemind due` | open tasks due today or earlier |
 | `onemind import export.zip` | bring in conversations exported from ChatGPT or Claude; `onemind search --history` finds them |
+| `onemind enrich` | let Claude or Codex add search words to the notes you already have. It asks first; private notes stay out |
 | `onemind unlock 15` / `onemind lock` | open private notes to the AI for 15 minutes / close them |
 | `onemind sync anna@192.168.1.20` | one memory on two computers, see below |
 | `onemind backup` | make a checked backup of notes and facts (not of attachments); one is made by itself on every day that an AI program uses OneMind |
@@ -122,25 +125,29 @@ The answer does not depend on the order in which the lines arrive, so all your c
 
 ## Privacy and limits
 
-- OneMind sends nothing anywhere, except to your own computers if you connect them with `onemind sync`. What your AI reads from it goes to that AI's provider, like the rest of your conversation.
+- OneMind sends nothing anywhere, except to your own computers if you connect them with `onemind sync`, and to the AI program that you let read your notes with `onemind enrich`. What your AI reads from it goes to that AI's provider, like the rest of your conversation.
 - A note is private if it is in a folder called `private` (or `özel`), has the tag `#private` (or `#özel`), or has the line `private: true` at the top, before its text. If the top of a note cannot be read, it is treated as private.
 - Links on the disk (symlinks) inside the notes folder are not followed.
 - **The lock covers OneMind's own tools.** Your files are not encrypted. An AI program that may read any file or run any command on your computer can do what you can, including opening the folder. Use disk encryption, and deny that program access to the folder if this matters to you.
 - The AI labels who said a thing. Claude Code and Codex let OneMind check a quote against your last 100 messages. These, and the beginning of your last message in each of the last 200 conversations (for follow-up questions, with its name, folder and the place of its file), are kept on your computer, outside the memory folder. A ✓ means that you typed those words, not that the AI understood them. Other programs do not offer this, so there a wrong label can go unnoticed. The source is always shown.
 - To look into an earlier conversation, OneMind reads the file that Claude Code or Codex keeps on this computer anyway. It does not copy it, sends it to no other computer, and shows a program only its own conversations. When the program has deleted the file, only the saved facts and notes are left. "Continue" offers the conversations of the last 14 days; in Claude Code also those from before OneMind was installed or from another account on this computer.
 - If the folder is moved or its drive is missing, OneMind says so and saves nothing, instead of starting an empty memory.
-- Search matches words, word endings, typos and spelling by ear, in Turkish and English. A question that shares no word with the note is often missed.
+- Search matches words, word endings, typos and spelling by ear, in Turkish and English, and the words that an AI added when it saved the note. A question that shares no word with any of these is still often missed.
 
 ## Measured
 
-Up to 760 invented Turkish notes and 303 questions that were not used to tune the search (the sets `closed` and `last`), asked through the hook that a real message goes through, on 27 December 2026.
+Up to 760 invented Turkish notes and 303 questions that were not used to tune the search (the sets `closed` and `last`), asked through the hook that a real message goes through, on 29 December 2026.
 
-| What is added to a message by itself | OneMind 1.4 |
+| What is added to a message by itself | OneMind 1.6 |
 |---|---|
 | right note first | 63% |
 | right note in the first three | 72% |
 | stays silent when no note is needed | 90% |
-| text added, characters | 562 |
+| text added, characters | 573 |
+
+When the AI searches by itself, with two wordings, the right note is among the first three for 95% of 149 questions; without the words that an AI adds when it saves, for 87%. These questions were also used to tune the search.
+
+With about 1,000 notes and 600 facts a message waits 0.4 seconds for OneMind on a busy Windows laptop. In version 1.5 it was 1.4 seconds.
 
 A note counts as right if the question set names it as the answer or as useful too. [`bench/turkish_search.py`](bench/turkish_search.py) repeats the measurement and says where the questions come from.
 

@@ -27,6 +27,7 @@ from .store import (
     _backup_files,
     _release,
     backup,
+    computers,
     digest,
     inside,
     key,
@@ -36,7 +37,7 @@ from .store import (
 PROTOCOL = 1
 SSH = ("ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=3")
 PLACES = ("onemind", ".local/bin/onemind", r".local\bin\onemind")  # SSH often does not know the folder where uv puts programs
-WAIT, REST = 3, 300  # seconds: collect a few changes before a sync by itself, and leave a computer that is off alone
+WAIT = 3  # seconds: collect a few changes before a sync by itself
 
 
 class Side:
@@ -217,14 +218,6 @@ def run(home: Home, host: str) -> dict:
             process.kill()
 
 
-def computers(home: Home) -> dict[str, dict]:
-    """{host: {"last": when it worked, "error": why it did not since}}"""
-    try:
-        return json.loads((home.state / "computers.json").read_text("utf-8"))
-    except (OSError, ValueError):
-        return {}
-
-
 def _keep(home: Home, host: str, entry: dict | None) -> None:
     with home.lock():
         known = {h: e for h, e in computers(home).items() if h != host}
@@ -271,18 +264,3 @@ def sync(home: Home, host: str = "", stop: bool = False, quiet: bool = False) ->
     if host and not bad:
         print("From now on this happens by itself: this computer syncs when you write to your AI and when it saves something.")
     return bad
-
-
-def soon(home: Home, every: float = 0) -> None:
-    """Start a sync in the background, unless one is about to start, one ran in the last `every` seconds, or nobody answers."""
-    known, now = computers(home), time.time()
-    if not known or all(now - e.get("tried", 0) < REST for e in known.values()):
-        return
-    due, ran = home.state / "sync.due", home.state / "sync.lock"
-    if any(p.exists() and now - p.stat().st_mtime < age for p, age in ((due, 60), (ran, every))):
-        return
-    due.touch()
-    ran.touch()
-    options = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {"start_new_session": True}
-    subprocess.Popen([sys.executable, "-m", "onemind", "--home", str(home.root), "sync", "--quiet"], stdin=subprocess.DEVNULL,
-                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **options)

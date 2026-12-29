@@ -3,7 +3,7 @@ import datetime as dt
 import pytest
 from mcp.server.fastmcp.exceptions import ToolError
 
-from onemind import facts, heard
+from onemind import facts, heard, moments
 from onemind.brain import Brain
 from onemind.hooks import answer
 from onemind.moments import ENDED, GO_ON, LEAVING, WHERE, WRONG
@@ -118,3 +118,28 @@ def test_a_general_preference_is_kept_only_when_it_is_to_last(home):
     assert keep('"Bundan sonra kısa yaz"')["status"] == "current"
     home.listens = ""  # a program without hooks
     assert keep('"Kısa yaz" "evet"') and keep('"always short"')
+
+
+@pytest.mark.parametrize("said, first, last", [
+    ("Yarın ne var?", "2026-12-30", "2026-12-30"), ("What do I have to do tomorrow?", "2026-12-30", "2026-12-30"),
+    ("Bu hafta neler yapmam lazım", "2026-12-29", "2027-01-03"), ("What's on next week?", "2027-01-04", "2027-01-10"),
+    ("Cumartesi boş muyum?", "2027-01-02", "2027-01-02"), ("cumaya ne yapacağım", "2027-01-01", "2027-01-01"), ("hafta sonu işlerim neler", "2027-01-02", "2027-01-03"),
+    ("5 Ocak'ta ne var?", "2027-01-05", "2027-01-05"), ("What is due January 5?", "2027-01-05", "2027-01-05"), ("Pazar günü ne var", "2027-01-03", "2027-01-03"),
+    ("pazartesi ne yapıyoruz", "2027-01-04", "2027-01-04"), ("Bugün ne var?", "2026-12-29", "2026-12-29")])
+def test_the_day_that_somebody_asks_about(said, first, last):
+    assert [d.isoformat() for d in moments.days(said, dt.date(2026, 12, 29))] == [first, last]  # a Tuesday
+
+
+@pytest.mark.parametrize("said", ["Yarın devam ederiz", "Ne var bunda?", "31 Şubat'ta ne var?", "Send it on Friday", "ne yapacağım bilmiyorum"])
+def test_no_day_was_asked_about(said):
+    assert moments.days(said, dt.date(2026, 12, 29)) is None
+
+
+def test_what_is_on_that_day_comes_from_every_project(home):
+    assert ": none." in Brain(home).for_prompt("What do I have to do tomorrow?")[0]
+    tomorrow = (dt.date.today() + dt.timedelta(days=1)).isoformat()
+    for subject, private in (("Poppy", False), ("Koru", False), ("Doctor", True)):
+        facts.record(home, subject, "job", f"call about {subject}", "user", "x", task="open", due=tomorrow, private=private)
+    facts.record(home, "Boiler", "service", "in spring", "user", "x", task="open", due="2030-04-01")
+    text, _ = Brain(home).for_prompt("Yarın ne var?")
+    assert "call about Poppy" in text and "call about Koru" in text and "Doctor" not in text and "Boiler" not in text

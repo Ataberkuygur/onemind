@@ -15,8 +15,7 @@ from urllib.parse import parse_qs, urlsplit
 from . import facts
 from .brain import Brain
 from .notes import inboxed
-from .store import Conflict, Home, key, write
-from .sync import soon
+from .store import Conflict, Home, key, soon, write
 
 CHANGED = "This changed meanwhile; nothing was saved"
 

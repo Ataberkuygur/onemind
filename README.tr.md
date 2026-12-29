@@ -25,7 +25,9 @@ Sıradan bir hafıza son yazılanı tutar. OneMind kanıtı tutar. Yapay zekân�
 - **"Öyle yapma"dan ders çıkarır.** Önce düzeltir, sonra bundan böyle hep böyle mi olsun diye sorar. Evet dersen bütün programların bilir.
 - **Kararlarını hatırlatır.** Daha önce olmaz dediğin bir şeyi istersen, başlamadan önce söyler.
 - **Bütün bilgisayarlarında tek hafıza.** Bir kez `onemind sync öbür-bilgisayar`. Sonra birbirlerini doğrudan, bulutsuz güncel tutarlar.
-- **Kendiliğinden konuşur, gerekmedikçe susar.** Claude Code ve Codex'te bir projenin adını an, yapay zekâ onun güncel durumunu görür; konuşma başına bir kez. Diğer mesajlara ancak gerçekten uyan bir not varsa eklenir.
+- **Kendiliğinden konuşur, gerekmedikçe susar.** Claude Code ve Codex'te bir projenin adını an, yapay zekâ onun güncel durumunu görür, önce mesajının konusuyla ilgili olanı; konuşma başına bir kez. Diğer mesajlara ancak gerçekten uyan bir not varsa eklenir.
+- **Başka kelimelerle de bulur.** Bir şeyi kaydeden yapay zekâ, onu sonra hangi kelimelerle sorabileceğini de yazar: günlük karşılığı, ne işe yaradığı, öbür dildeki adı. Eldeki notların için aynısını `onemind enrich` yapar.
+- **Gününü bilir.** Claude Code ya da Codex'te "yarın ne var?" ya da "bu hafta ne yapmam lazım?" de; bütün projelerdeki tarihli işlerin gelir.
 - **Nasıl istediğini bilir.** "Maillerimi kısa yaz, Selam ile başla" dediysen bu, Claude Code ve Codex'te her konuşmanın başında durur; diğer programlar OneMind'a sorunca alır.
 - **Son söz senin.** `onemind web` bugün ne kaydedildiğini gösterir. Değiştir, geri al ya da kendin ekle. Tahmin, sen onaylayana kadar bulanık durur.
 - **Telefonuna da gelir.** Bir projeyi yazı olarak kopyala; ChatGPT, Gemini ya da bağlanamayan başka bir uygulamaya yapıştır. İçinde özel bilgi olmaz.
@@ -63,6 +65,7 @@ Güncellemek için `onemind update` yaz. Yapay zekâ programların açık kalabi
 | `onemind search kombi` | notlarda ve bilgilerde ara |
 | `onemind facts papatya --history` | bütün değerler, kim ne zaman söyledi |
 | `onemind due` | günü gelen ve geçen işler |
+| `onemind enrich` | elindeki notlara arama kelimelerini Claude ya da Codex yazsın. Önce sorar; özel notlara dokunmaz |
 | `onemind import export.zip` | ChatGPT ya da Claude'dan indirdiğin sohbetleri al; `onemind search --history` onları bulur |
 | `onemind unlock 15` / `onemind lock` | özel notları 15 dakika aç / kapat |
 | `onemind sync ayse@192.168.1.20` | iki bilgisayarda tek hafıza, aşağıda anlatılıyor |
@@ -122,25 +125,29 @@ Sonuç satırların geliş sırasına bağlı değildir; bütün bilgisayarları
 
 ## Gizlilik ve sınırlar
 
-- OneMind, `onemind sync` ile bağladığın kendi bilgisayarların dışında hiçbir yere bir şey göndermez. Yapay zekânın ondan okuduğu, sohbetin geri kalanı gibi o yapay zekânın şirketine gider.
+- OneMind, `onemind sync` ile bağladığın kendi bilgisayarların ve `onemind enrich` ile notlarını okumasına izin verdiğin yapay zekâ programı dışında hiçbir yere bir şey göndermez. Yapay zekânın ondan okuduğu, sohbetin geri kalanı gibi o yapay zekânın şirketine gider.
 - Bir not `private` ya da `özel` klasöründeyse, `#private` ya da `#özel` etiketi varsa ya da başında, metinden önce `private: true` satırı varsa özeldir. Notun başı okunamıyorsa da özel sayılır.
 - Not klasörünün içindeki disk bağlantıları (symlink) izlenmez.
 - **Kilit, OneMind'ın kendi araçlarını kapsar.** Dosyaların şifreli değildir. Bilgisayarında her dosyayı okuyabilen ya da her komutu çalıştırabilen bir yapay zekâ programı, senin yapabildiğini yapar; klasörü de açabilir. Senin için önemliyse disk şifrelemesi kullan ve o programın bu klasöre erişimini kapat.
 - Kimin söylediğini yapay zekâ işaretler. Claude Code ve Codex'te OneMind alıntıyı son 100 mesajında arar. Bu mesajlar ve son 200 konuşmanın her birindeki son mesajının başı (devam soruları için; konuşmanın adı, klasörü ve dosyasının yeriyle) bilgisayarında, hafıza klasörünün dışında tutulur. ✓ işareti o sözleri senin yazdığını gösterir, yapay zekânın doğru anladığını değil. Diğer programlarda bu kontrol yok, yanlış işaret gözden kaçabilir. Kaynak her zaman yazar.
 - OneMind eski bir konuşmaya bakmak için Claude Code ya da Codex'in zaten bu bilgisayarda tuttuğu dosyayı okur. Onu kopyalamaz, öbür bilgisayara göndermez ve bir programa yalnız kendi konuşmalarını gösterir. Program dosyayı silmişse geriye yalnız kaydedilmiş bilgiler ve notlar kalır. "Devam et" son 14 günün konuşmalarını önerir; Claude Code'da OneMind kurulmadan önceki ya da bu bilgisayarda başka hesapla açılmış olanları da.
 - Klasör taşınır ya da diski çıkarılırsa OneMind bunu söyler ve hiçbir şey kaydetmez; boş bir hafıza açmaz.
-- Arama; kelimeleri, ekleri, yazım hatalarını ve duyulduğu gibi yazılanları Türkçe ve İngilizce bulur. Notla hiç ortak kelimesi olmayan soruyu çoğu zaman kaçırır.
+- Arama; kelimeleri, ekleri, yazım hatalarını ve duyulduğu gibi yazılanları Türkçe ve İngilizce bulur; notu kaydeden yapay zekânın eklediği kelimeleri de. Bunların hiçbiriyle ortak kelimesi olmayan soruyu hâlâ çoğu zaman kaçırır.
 
 ## Ölçüm
 
-En çok 760 uydurma Türkçe not ve aramayı ayarlarken kullanılmamış 303 soru (`closed` ve `last` setleri), 27 Aralık 2026'da gerçek bir mesajın geçtiği kancadan geçirilerek soruldu.
+En çok 760 uydurma Türkçe not ve aramayı ayarlarken kullanılmamış 303 soru (`closed` ve `last` setleri), 29 Aralık 2026'da gerçek bir mesajın geçtiği kancadan geçirilerek soruldu.
 
-| Mesaja kendiliğinden eklenen | OneMind 1.4 |
+| Mesaja kendiliğinden eklenen | OneMind 1.6 |
 |---|---|
 | doğru not ilk sırada | %63 |
 | doğru not ilk üçte | %72 |
 | not gerekmeyince susuyor | %90 |
-| eklenen yazı, karakter | 562 |
+| eklenen yazı, karakter | 573 |
+
+Yapay zekâ kendisi iki ayrı sözle aradığında, doğru not 149 sorunun %95'inde ilk üçte; kaydederken eklenen kelimeler olmadan %87'sinde. Bu sorular aramayı ayarlarken de kullanıldı.
+
+Yaklaşık 1.000 not ve 600 bilgiyle, meşgul bir Windows dizüstünde bir mesaj OneMind'ı 0,4 saniye bekliyor. 1.5 sürümünde 1,4 saniyeydi.
 
 Soru setinin cevap ya da faydalı dediği not doğru sayılır. [`bench/turkish_search.py`](bench/turkish_search.py) ölçümü tekrarlar ve soruların nereden geldiğini söyler.
 

@@ -5,7 +5,7 @@
     ix.search("kombi basıncı kaç olmalı")         # [(id, score, heading, passage)], always the best notes
     ix.context(prompt, previous=last_prompt)      # the same, but [] when no note fits the prompt
 
-meta: stamp (mtime), private, updated (ISO day), superseded, supersedes (id or ids), project, names (other titles). All of
+meta: stamp (mtime), private, updated (ISO day), superseded, supersedes (id or ids), project, names (other titles), asked. All of
 it reaches filter(meta) -> bool. The file is a cache of the notes: delete it at any time and sync again.
 """
 import collections
@@ -21,9 +21,18 @@ import sqlite3
 import threading
 import unicodedata
 
-VERSION = 4
+VERSION = 5
 MARKS = "çğıöşü"
 PLAIN = str.maketrans(MARKS + "âîûé", "cgiosuaiue")
+
+
+def asked_words(asked):
+    """The search words for a note that an AI gives, each once. One that does not fit is left out: it must not cost the user the note."""
+    found = {}
+    for item in asked if isinstance(asked, list) else []:
+        if isinstance(item, str) and 0 < len(item := " ".join(item.split())) <= 60:
+            found.setdefault(item.casefold(), item)
+    return list(found.values())[:12]
 
 
 def lower(text):
@@ -96,6 +105,7 @@ _ENGLISH_SOUND = ((r"tch|sch|ch|sh", "s"), (r"ck|qu?", "k"), (r"ph", "f"), (r"x"
 _CLASS = str.maketrans("bdgqzcjw", "ptkksssv", "aeiouyh")
 
 
+@functools.lru_cache(100000)  # a word stands in many notes
 def sounds(word):
     """Consonant skeletons of a word without marks, read the Turkish way and the English way."""
     english = functools.reduce(lambda w, rule: re.sub(*rule, w), _ENGLISH_SOUND, word)
@@ -198,6 +208,7 @@ def parts(body, size=700):
 
 class Index:
     K, B, TITLE, HEAD, PROJECT = 1.6, 0.75, 2.0, 1.5, 1.2  # BM25, and what a word in the title, heading or project name counts
+    ASKED, STRICTER = 0.85, 0.3  # what a word counts that only stands in `asked`, and what context() needs more when it goes by these
     POWER, COVER, VERB, SYNONYM, OTHER_MARKS = 1.2, 2.0, 0.35, 0.5, 0.3
     PREVIOUS, OLD, NEW, UNDATED = 0.6, 0.5, 0.15, 0.4
     SURE, TAIL = -0.7, 0.6  # context(): what the best note needs, and what the others need of the best score
@@ -210,11 +221,12 @@ class Index:
         except sqlite3.DatabaseError:
             self.db.close()  # Windows does not delete a file that is still open
             raise
+        self.db.execute("PRAGMA cache_size=-65536")  # 64 MB: with less, a first index of a thousand notes takes twice as long
         if version != VERSION:
             self.db.executescript(f"""{"".join(f"DROP TABLE IF EXISTS {t};" for t in ("note", "part", "post", "word"))}
                 CREATE TABLE note(n INTEGER PRIMARY KEY, id TEXT UNIQUE, title TEXT, stamp TEXT, meta TEXT);
                 CREATE TABLE part(p INTEGER PRIMARY KEY, n INTEGER, heading TEXT, text TEXT, size INTEGER);
-                CREATE TABLE post(term TEXT, p INTEGER, tf REAL, n INTEGER, size INTEGER, PRIMARY KEY(term, p)) WITHOUT ROWID;
+                CREATE TABLE post(term TEXT, p INTEGER, tf REAL, n INTEGER, size INTEGER, hint INTEGER, PRIMARY KEY(term, p)) WITHOUT ROWID;
                 CREATE TABLE word(term TEXT PRIMARY KEY, plain TEXT, sound TEXT, sound2 TEXT) WITHOUT ROWID;
                 CREATE INDEX part_n ON part(n); CREATE INDEX post_p ON post(p); CREATE INDEX word_p ON word(plain);
                 CREATE INDEX word_1 ON word(sound); CREATE INDEX word_2 ON word(sound2); PRAGMA user_version={VERSION};""")
@@ -226,6 +238,7 @@ class Index:
         body may be a function. Without a stamp the content is hashed."""
         with self.lock, self.db:
             known, changed = dict(self.db.execute("SELECT id, stamp FROM note")), 0
+            self.spelt = set()  # words that the table has got from us
             for id, title, body, meta in notes:
                 stamp = str(meta.get("stamp") or "")
                 if not stamp or known.get(id) != stamp:
@@ -235,6 +248,8 @@ class Index:
                         self._drop(id)
                         self._add(id, title, body, meta, stamp, head)
                         changed += 1
+                        if changed % 200 == 0:
+                            self.db.commit()  # a hook has seconds only: the next one goes on from here
                 known.pop(id, None)
             for id in known:
                 self._drop(id)
@@ -250,14 +265,18 @@ class Index:
         n = self.db.execute("INSERT INTO note(id, title, stamp, meta) VALUES(?,?,?,?)", (id, title, stamp, head)).lastrowid
         shared = {w: self.PROJECT for w in words(meta.get("project") or "")}
         shared.update((w, self.TITLE) for w in words(f"{title} {meta.get('names') or ''}"))
+        hints = {w for phrase in meta.get("asked", []) if isinstance(phrase, str) for w in words(phrase)}
         for heading, text in parts(body):
             tf = collections.Counter(words(text))
             size = sum(tf.values())
             tf.update({w: self.HEAD for w in words(heading)})
             tf.update(shared)
+            for w in hints:
+                tf.setdefault(w, 0)
             p = self.db.execute("INSERT INTO part(n, heading, text, size) VALUES(?,?,?,?)", (n, heading, text, size)).lastrowid
-            self.db.executemany("INSERT INTO post VALUES(?,?,?,?,?)", ((w, p, f, n, size) for w, f in tf.items()))
-            plain = ((w, w.translate(PLAIN)) for w in tf)
+            self.db.executemany("INSERT INTO post VALUES(?,?,?,?,?,?)", ((w, p, f, n, size, w in hints) for w, f in tf.items()))
+            plain = [(w, w.translate(PLAIN)) for w in tf if w not in self.spelt]
+            self.spelt.update(tf)
             self.db.executemany("INSERT OR IGNORE INTO word VALUES(?,?,?,?)", ((w, q, min(k), max(k)) for w, q in plain for k in [sounds(q)]))
 
     @contextlib.contextmanager
@@ -343,13 +362,17 @@ class Index:
                     out.append([plain, weight, forms])
         return out
 
-    def rank(self, query, previous=None, project=None):
+    def rank(self, query, previous=None, project=None, asked=True):
         """([(score, note, passage)] best first, {passage: {term number: share of its weight}}, [weight of each term])."""
         self._load()
         N, terms, scores, hits, weights, owner = len(self.notes), self._terms(query, previous), collections.Counter(), collections.defaultdict(dict), [], {}
         for i, (word, weight, forms) in enumerate(terms):
-            tf, df, sizes = collections.Counter(), {}, {}
-            for t, p, c, n, size in self.db.execute(f"SELECT * FROM post WHERE term IN ({','.join('?' * len(forms))})", list(forms)):
+            tf, df, sizes, hints = collections.Counter(), {}, {}, {}
+            for t, p, c, n, size, hint in self.db.execute(f"SELECT * FROM post WHERE term IN ({','.join('?' * len(forms))})", list(forms)):
+                if not c and not asked:
+                    continue
+                if hint and asked:
+                    hints[p] = max(hints.get(p, 0), forms[t])
                 tf[p] += c * forms[t]
                 owner[p], sizes[p] = n, size
                 df[n] = max(df.get(n, 0), forms[t])
@@ -357,7 +380,8 @@ class Index:
             d = sum(df.values())  # all forms of a word are one term, so a rare form of a common word is not rare
             weights.append(weight * math.log(1 + max(0, N - d + 0.5) / (d + 0.5)) ** self.POWER)
             for p, c in tf.items():
-                scores[p] += weights[i] * c * (self.K + 1) / (c + self.K * (1 - self.B + self.B * sizes[p] / self.average))
+                real = c * (self.K + 1) / (c + self.K * (1 - self.B + self.B * sizes[p] / self.average))
+                scores[p] += weights[i] * max(real, self.ASKED * hints.get(p, 0))
         best, whole = {}, sum(weights) or 1
         for p, s in scores.items():  # in a short question every word counts, a dictated one is mostly filler
             s *= (sum(weights[i] * r for i, r in hits[p].items()) / whole) ** (self.COVER / len(terms))
@@ -388,14 +412,17 @@ class Index:
         with self._snapshot():
             if SIGNS["thanks"].search(lower(query).translate(PLAIN)):
                 previous = None
-            ranked, hits, weights = self.rank(query, previous, project)
-            best = self._open(ranked, filter, private)
-            if not best or not private and self.notes[ranked[0][1]][2].get("private") or self.fits(query, best, hits, weights) < self.SURE:
-                return []
-            top = best[0]
-            newer = [r for r in best[1:] if r[0] >= top[0] * self.CHANGED and self._changes(top, r, hits, weights)][:2]
-            rest = [r for r in best[1:limit] if r[0] >= top[0] * self.TAIL and r not in newer]
-            return self._read([top, *newer, *rest][:limit])
+            for asked in (False, True):  # what stands in the notes comes first; the words that an AI added are for a question that finds nothing there
+                ranked, hits, weights = self.rank(query, previous, project, asked)
+                best = self._open(ranked, filter, private)
+                if best and not private and self.notes[ranked[0][1]][2].get("private"):
+                    return []
+                if best and self.fits(query, best, hits, weights) >= self.SURE + asked * self.STRICTER:
+                    top = best[0]
+                    newer = [r for r in best[1:] if r[0] >= top[0] * self.CHANGED and self._changes(top, r, hits, weights)][:2]
+                    rest = [r for r in best[1:limit] if r[0] >= top[0] * self.TAIL and r not in newer]
+                    return self._read([top, *newer, *rest][:limit])
+            return []
 
     def _changes(self, old, new, hits, weights):
         """Whether a later note is about the same thing, so that it may say what holds now."""
