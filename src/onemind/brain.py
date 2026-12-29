@@ -1,18 +1,19 @@
 """One question, one answer: notes and facts searched together, every answer with its evidence."""
 from __future__ import annotations
 
+import collections
 import datetime as dt
 import json
 import re
 import sqlite3
 from pathlib import Path
 
-from . import facts, moments, transcript
+from . import facts, heard, moments, transcript
 from .notes import INBOX, RELATIONS, Notes, inboxed
 from .search import STOP_PLAIN, VERSION, Index
 from .store import Home, digest, key, own, write
 
-PROMPT_CHARS, ABOUT = 3000, 5  # what one message may bring along: characters, and facts of a project that it names
+PROMPT_CHARS, PAST_CHARS, ABOUT = 3000, 2300, 5  # what one message may bring along: characters, those about the past, and facts of a project that it names
 # An AI at work forgets to save unless it is told so here; the server's instructions alone were not enough for Codex.
 SAVE = ("\nYour standing task from the user, also in the middle of other work and without being asked: whenever a message contains a decision, "
         "price, date, deadline, change of plan, lasting wish or half-formed idea of theirs, call OneMind's record_fact for it in the same turn, "
@@ -81,6 +82,7 @@ class Brain:
         self.notes = Notes(self.home)
         self._index: Index | None = None
         self._rows: tuple = None, []
+        self._synced: tuple = ()
 
     def _documents(self) -> list:
         with self.notes.still():
@@ -113,7 +115,10 @@ class Brain:
                 superseded=gone, project=claim["subject"], names="", inbox=False)
 
     def index(self) -> Index:
-        with self.home.lock():
+        with self.home.lock(), self.notes.still():
+            now = self.notes.all(), facts.state(self.home), self.home.unlocked(), dt.date.today()
+            if self._index and now[0] is self._synced[0] and now[1:] == self._synced[1:]:  # nothing changed since the last question
+                return self._index
             path = own(self.home, "index.sqlite3", VERSION)
             try:
                 self._index = self._index or Index(path)
@@ -127,6 +132,7 @@ class Brain:
                 path.unlink(missing_ok=True)
                 self._index = Index(path)
                 self._index.sync(self._documents())
+            self._synced = now
         return self._index
 
     # Reading ---------------------------------------------------------------------------------------------------------
@@ -186,8 +192,8 @@ class Brain:
         limit = max(1, min(limit, 30))
         return self._hits([row for _, row in ranked[:limit]])[:limit]
 
-    def for_prompt(self, prompt: str, previous: str | None = None, skip: set[str] = frozenset()) -> tuple[str, set[str]]:
-        """What fits this message well enough to be shown without being asked for; usually nothing."""
+    def for_prompt(self, prompt: str, previous: str | None = None, skip: set[str] = frozenset(), dealt: set[str] = frozenset()) -> tuple[str, set[str]]:
+        """What fits this message well enough to be shown without being asked for; usually nothing. dealt: the subjects of this conversation."""
         index = self.index()
         found = index.context(prompt, 3, lambda m: not m["superseded"] and not m["inbox"], previous=previous)
         parts = [f"- {row['text']}" if row["type"] == "fact" else
@@ -206,7 +212,7 @@ class Brain:
         else:
             about.sort(key=lambda c: (c["id"] not in asked, c.get("due", "9999")))
         recipes = [f"- Recipe {n.title!r}, the user's own way to do this; follow it:\n{n.body.strip()}" for n in self._recipes() if _named(said, _words(n.title))]
-        parts = list(dict.fromkeys([*recipes[:1], *self._day(prompt), *(f"- {fact_line(c)}" for c in about[:ABOUT]), *parts]))
+        parts = list(dict.fromkeys([*recipes[:1], *(self._past(prompt, named, dealt) or self._day(prompt)), *(f"- {fact_line(c)}" for c in about[:ABOUT]), *parts]))
         parts = [p for p in parts if digest(p.encode())[:12] not in skip]  # by what it says: a corrected note is news
         if not parts:
             return "", set()
@@ -214,6 +220,31 @@ class Brain:
                 "what is asked, say so and ask first.\n")
         text = fit(parts, PROMPT_CHARS)
         return head + text, {digest(p.encode())[:12] for p in parts if p in text}
+
+    def _past(self, prompt: str, named: set[str], dealt: set[str]) -> list[str]:
+        """'Where do we stand?', 'what did we decide last week?': what was saved in that time, in every conversation and on every computer."""
+        if not (asked := moments.past(prompt, dt.datetime.now(), heard.times(self.home))):
+            return []
+        rows = sorted(((facts.learned(c), c) for c in self._facts() if c["status"] == "current" and not c.get("private") and (not named or c["subject"] in named)),
+                      key=lambda row: row[0], reverse=True)
+        rows, seen, order = [r for r in rows if asked[0] <= r[0] <= asked[1]], collections.Counter(), []
+        for at, c in rows:  # some of the subjects of this conversation, then the newest of every other one before the second of any
+            seen[c["subject"]] += 1
+            ours = key(c["subject"]) in dealt
+            order.append((seen[c["subject"]] - 5 * ours, not ours, len(order), at, c))
+        now, begin = dt.datetime.now(), f"{asked[0]:%Y-%m-%d %H:%M}"
+        span = f"{begin} to {'now' if now - asked[1] < dt.timedelta(minutes=1) else f'{asked[1]:%Y-%m-%d %H:%M}'}"
+        if not rows:
+            return [f"- Nothing was saved in OneMind from {span}. That does not mean that nothing was done."]
+        lines, used = [], 0
+        for *_, at, c in sorted(order, key=lambda row: row[:3]):
+            value = c["value"] if len(c["value"]) <= 130 else c["value"][:130] + "…"
+            lines.append(f"  {at:%d.%m %H:%M} {c['subject']} / {c['key']}: {value}" + (f" [{c['task']}]" if c.get("task") else "") + f" ({c['kind']})")
+            if (used := used + len(lines[-1])) > PAST_CHARS:
+                break
+        more = f" The other {len(rows) - len(lines)}: list_facts with since=\"{begin}\", and a subject." if len(rows) > len(lines) else ""
+        return ["\n".join([f"- Saved in OneMind from {span}, by every conversation and computer: {len(rows)}.{more} If they mean only the work of this conversation, "
+                           "use what belongs to it. Work that nobody saved is not here; say so if it matters.", *lines])]
 
     def _day(self, prompt: str) -> list[str]:
         """'What is on tomorrow?': the open tasks of those days, of every project."""

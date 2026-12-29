@@ -1,7 +1,6 @@
 import datetime as dt
 
 import pytest
-from mcp.server.fastmcp.exceptions import ToolError
 
 from onemind import facts, heard, moments
 from onemind.brain import Brain
@@ -44,7 +43,7 @@ def test_the_opening_shows_only_the_work_of_this_folder(home):
 
 
 def test_a_long_state_of_the_work_is_not_lost_when_it_was_written_before(home):
-    tool = build(Brain(home))._tool_manager._tools["leave_off"].fn
+    tool = build(Brain(home)).tools["leave_off"][0]
     for n in range(3):
         tool("Poppy", "ödeme", "form ve doğrulama " * 55, f"adım {n}")
     tool("Poppy", "logo", "taslak " * 300, "renk")
@@ -102,13 +101,13 @@ def test_the_signs():
 
 def test_a_general_preference_is_kept_only_when_it_is_to_last(home):
     home.listens = "claude-code"
-    record = build(Brain(home))._tool_manager._tools["record_fact"].fn
+    record = build(Brain(home)).tools["record_fact"][0]
 
     def keep(source, subject="Preferences", kind="user"):
         return record(subject=subject, key="answers", value="one word", kind=kind, source=source)
     heard.listen(home, "Reply with the single word: ok", "claude-code")
     for source, kind in (('"Reply with the single word: ok"', "user"), ('"Reply with the" "single word: ok"', "decision"), ("the chat", "observation")):
-        with pytest.raises(ToolError, match="shall this hold from now on"):
+        with pytest.raises(ValueError, match="shall this hold from now on"):
             keep(source, kind=kind)
     assert not facts.listing(home)
     keep('"Reply with the single word: ok"', subject="Poppy")  # about one project: as before
@@ -143,3 +142,50 @@ def test_what_is_on_that_day_comes_from_every_project(home):
     facts.record(home, "Boiler", "service", "in spring", "user", "x", task="open", due="2030-04-01")
     text, _ = Brain(home).for_prompt("Yarın ne var?")
     assert "call about Poppy" in text and "call about Koru" in text and "Doctor" not in text and "Boiler" not in text
+
+
+NOW = dt.datetime(2026, 12, 29, 17, 30)  # a Tuesday
+
+
+@pytest.mark.parametrize("prompt, start, end", [
+    ("Durumlar ne?", "29 04:05", "29 17:30"), ("Durumlar ne Uyandım en son gece 4 te konuştuk", "29 04:00", "29 17:30"),
+    ("Dün akşam 8'e göre ne durumdayız", "28 20:00", "29 17:30"), ("dün ne yaptık", "28 00:00", "29 06:00"), ("dünden beri ne değişti", "28 00:00", "29 17:30"),
+    ("geçen hafta ne karar verdik?", "21 00:00", "28 00:00"), ("bu hafta neler yaptık", "28 00:00", "29 17:30"), ("son 3 günde neler oldu", "26 17:30", "29 17:30"),
+    ("cumadan beri neler bitti", "25 00:00", "29 17:30"), ("cumartesi ne yaptık", "26 00:00", "27 00:00"), ("15 Aralık'ta ne karar almıştık", "15 00:00", "16 00:00"),
+    ("what did we decide last week?", "21 00:00", "28 00:00"), ("where do things stand?", "29 04:05", "29 17:30"), ("what happened last night", "28 22:00", "29 17:30"),
+    ("dün gece 11'den beri ne oldu", "28 23:00", "29 17:30"), ("bugün hangi kararları aldık", "29 00:00", "29 17:30")])
+def test_the_time_that_is_looked_back_on(prompt, start, end):
+    heard_at = [dt.datetime(2026, 12, d, h, m).timestamp() for d, h, m in ((28, 23, 0), (29, 1, 30), (29, 4, 5), (29, 16, 0), (29, 17, 29))]  # they slept after 04:05
+    assert [f"{t:%d %H:%M}" for t in moments.past(prompt, NOW, heard_at)] == [start, end]
+
+
+@pytest.mark.parametrize("prompt", ["yarın ne var?", "bu hafta ne yapmam lazım", "bu durum ne anlama geliyor", "kombi için ne karar vermiştik", "bu fonksiyonda ne değişti",
+                                    "özel durumlar için ne yapalım", "hava durumu nasıl", "bugün ne karar vereyim", "what did you change in this file"])
+def test_other_questions_do_not_look_back(prompt):
+    assert moments.past(prompt, NOW) is None
+
+
+def test_where_do_we_stand(home, monkeypatch):
+    """What other conversations saved in that time, the subjects of this one first; not what is private, older, or was only written down late."""
+    facts.record(home, "Koru", "logo", "yeşil yaprak", "decision", "sohbet")
+    facts.record(home, "Lale", "davetiye", "42 kişiye gitti", "observation", "sohbet", task="done")
+    facts.record(home, "Lale", "gizli", "zebra", "user", "sohbet", private=True)
+    facts.record(home, "Ev", "tapu", "2019'da alındı", "user", "sohbet", "2019-05-01")
+    text = say(home, "Durumlar ne?")
+    assert "yeşil yaprak" in text and "42 kişiye gitti [done]" in text and "zebra" not in text and "2019" not in text
+    for n in range(40):
+        facts.record(home, f"Konu {n}", "ölçü", f"{n} cm " * 20, "observation", "sohbet")
+    text = Brain(home).for_prompt("Durumlar ne?", dealt={"koru"})[0]
+    assert text.index("Koru / logo") < text.index("Konu 39 / ") and "The other " in text and 'list_facts with since="' in text and len(text) < 3000
+    assert "Koru" in Brain(home).for_prompt("Koru'da son durum ne")[0] and "Konu 3" not in Brain(home).for_prompt("Koru'da son durum ne")[0]
+    assert "Nothing was saved" in Brain(home).for_prompt("geçen hafta ne karar verdik?")[0]
+
+
+def test_the_facts_since_a_day(home):
+    facts.record(home, "Lale", "davetiye", "gitti", "observation", "sohbet", task="done")
+    facts.record(home, "Ev", "tapu", "alındı", "user", "sohbet", "2019-05-01")
+    server = build(Brain(home))
+    today = dt.date.today().isoformat()
+    text = server.call("list_facts", {"since": today})["content"][0]["text"]
+    assert "davetiye" in text and "tapu" not in text
+    assert server.call("list_facts", {"since": "last week"})["isError"]

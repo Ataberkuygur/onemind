@@ -1,18 +1,18 @@
 [project]
 name = "onemind"
-version = "1.6.0"
+version = "1.7.0"
 description = "Tell one AI, they all know: one memory for all your AIs that keeps your decisions apart from their guesses."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.11"
-dependencies = ["mcp>=1.28,<2", "PyYAML>=6"]
+dependencies = ["PyYAML>=6"]
 
 [project.scripts]
 onemind = "onemind.cli:entry"
 
 [dependency-groups]
-dev = ["pytest>=8"]
+dev = ["mcp>=1.28,<2", "pytest>=8"]  # the official client tests our server
 
 [build-system]
 requires = ["hatchling>=1.27,<2"]

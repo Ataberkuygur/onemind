@@ -104,3 +104,22 @@ def test_an_update_replaces_only_onemind_and_only_in_its_own_place(home, tmp_pat
     with pytest.raises(ValueError, match="did not work"):
         cli.main(["update"])
     assert "Updated" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("answer, new", [("2.1.354 (Claude Code)", True), ("2.1.328 (Claude Code)", True), ("2.1.99 (Claude Code)", False), ("what?", False)])
+def test_only_a_program_that_can_asks_the_open_server(home, user, monkeypatch, answer, new):
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(user / "c"))
+    monkeypatch.setattr(clients.shutil, "which", lambda name: name)
+    monkeypatch.setattr(clients, "_run", lambda *words: None)
+    monkeypatch.setattr(clients.subprocess, "run", lambda words, **options: subprocess.CompletedProcess(words, 0, "nothing", ""))
+    clients.connect("claude-code", home)  # as an older version did it
+    monkeypatch.setattr(clients.subprocess, "run", lambda words, **options: subprocess.CompletedProcess(words, 0, answer, ""))
+    assert clients.slow() == ["claude-code"] * new
+    clients.connect("claude-code", home)
+    hooks = json.loads((user / "c/settings.json").read_text())["hooks"]
+    ask = hooks["UserPromptSubmit"][0]["hooks"]
+    assert len(ask) == 1 and ask[0]["type"] == ("mcp_tool" if new else "command") and hooks["SessionStart"][0]["hooks"][0]["type"] == "command"
+    assert not new or ask[0]["onFailure"] == "continue" and ask[0]["input"]["prompt"] == "${prompt}"
+    assert clients.slow() == []
+    clients.connect("claude-code", home, add=False)
+    assert json.loads((user / "c/settings.json").read_text()) == {}

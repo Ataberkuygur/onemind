@@ -106,6 +106,66 @@ def days(prompt: str, today: dt.date) -> tuple[dt.date, dt.date] | None:
     return None
 
 
+# 'Where do we stand?' needs no time; 'what did we do?' is about the past only when it says which.
+ASKS_STATE = re.compile(r"^durumlar\b|\bdurum(lar)? (ne|nedir|nasil)\b(?! (anlam|kadar|demek|ol|zaman|icin|yap))|\bne durumda\w*|\bwhere (do|are) (things|we) (stand|at)\b|"
+                        r"\bwhat s (the status|new)\b|\bstatus update\b|\bcatch me up\b")
+ASKS_PAST = re.compile(r"\b(ne(ler)?(de)? (yapti|yapmis|yapildi|oldu|degisti|bitti|bitirdi|ilerledi)\w*|(ne|hangi) karar\w* (ver|al)[dm]i\w*|hangi kararlar\w*|"
+                       r"what (happened|changed|was (done|decided))|what (did|have) (we|i|you) \w+|which decisions)\b")
+HOURS = {"saat": 1, "hour": 1, "gun": 24, "day": 24, "hafta": 168, "week": 168}
+PARTS = {"sab": 6, "mor": 6, "ogl": 12, "aks": 18, "eve": 18, "gec": 22, "nig": 22}
+PAUSE = 3 * 3600  # seconds without a message: they were away
+
+
+def past(prompt: str, now: dt.datetime, heard_at: list[float] = ()) -> tuple[dt.datetime, dt.datetime] | None:
+    """The time that somebody looks back on: 'where do we stand?', 'dün akşam 8'den beri ne değişti?', 'geçen hafta ne karar verdik?'"""
+    said, day = " ".join(re.findall(r"\w+", key(prompt))), dt.timedelta(days=1)
+    state = ASKS_STATE.search(said)
+    if len(said.split()) > 25 or not (state or ASKS_PAST.search(said)):
+        return None
+
+    def has(words: str) -> re.Match | None:
+        return re.search(rf"\b(?:{words})\b", said)
+    today = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    monday, month = today - today.weekday() * day, today.replace(day=1)
+    on = state or has("beri|bu yana|gore|since|compared")  # from then until now, and not only that day
+    if found := has(rf"(?:son|last|past) (\d{{1,3}}) ({'|'.join(HOURS)})\w*"):
+        return now - dt.timedelta(hours=int(found[1]) * HOURS[found[2]]), now
+    if has(r"(gecen|last) (hafta\w*|week)"):
+        return monday - 7 * day, now if on else monday
+    if has(r"(bu|this) (hafta\w*|week)"):
+        return monday, now
+    if has(r"(gecen|last) (ay\w{0,3}|month)"):
+        return (month - day).replace(day=1), now if on else month
+    if has(r"(bu|this) (ay\w{0,3}|month)"):
+        return month, now
+    if found := has(r"(?:(dun\w*|yesterday|last) )?(sabah|ogle|aksam|gece|morning|evening|night)[^\W\d]*(?:(?: saat| at)? (\d{1,2})(?: ([0-5]\d))?[^\W\d]*)?"):
+        part, hour = PARTS[found[2][:3]], int(found[3] or 24)
+        after = hour < 8 and part == 22  # four at night is already the next day
+        hour = part if hour > 23 else hour + 12 * (hour < 12 and part > 6 and not after)
+        start = today + dt.timedelta(hours=hour, minutes=int(found[4] or 0)) - day * bool(found[1] and not after)
+        return start - day * (start > now), now
+    if has(r"dun\w*|yesterday"):
+        return today - day, now if on else today + day / 4  # the night belongs to it
+    if has(r"bugun\w*|today"):
+        return today, now
+    for number, names in enumerate(MONTHS, 1):
+        if found := has(rf"(\d{{1,2}}) (?:{names})\w{{0,5}}|(?:{names}) (\d{{1,2}})"):
+            with contextlib.suppress(ValueError):  # 31 February
+                that = today.replace(month=number, day=int(found[1] or found[2]))
+                that = that.replace(year=today.year - (that > now))
+                return that, now if on else that + day
+            return None
+    for number, names in enumerate(WEEK):
+        if has(rf"(?:{names})(?:[yn]?[aeiu]n?|[dt][ae]n?|s)?"):
+            that = today - ((today.weekday() - number) % 7 or 7) * day
+            return that, now if on else that + day
+    if not state:
+        return None
+    times = sorted(t for t in heard_at if t <= now.timestamp())
+    away = next((a for a, b in zip(times[-2::-1], times[:0:-1], strict=True) if b - a >= PAUSE), 0)  # the last message before they slept
+    return max(dt.datetime.fromtimestamp(away) if away else now - day, now - 4 * day), now
+
+
 def lasting(source: str) -> bool:
     """The user's own words say that it is to last."""
     return any(ALWAYS.search(" ".join(re.findall(r"\w+", key(quote)))) for quote in heard.quotes(source))

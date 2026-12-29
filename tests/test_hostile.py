@@ -594,13 +594,18 @@ def test_an_exact_path_wins_over_a_name_that_fits_twice(home, notes):
     assert notes.graph() == [("New", "related", "old/Plan"), ("New", "supersedes", "Plan")] and Brain(home).read("old/Plan")
 
 
-def test_a_hook_of_the_user_that_runs_onemind_stays(home, tmp_path):
+@pytest.mark.parametrize("new", [True, False])
+def test_a_hook_of_the_user_that_runs_onemind_stays(home, tmp_path, monkeypatch, new):
+    monkeypatch.setattr(clients, "_asks_server", lambda program: False)
     path = tmp_path / "settings.json"
     mine = {"hooks": [{"type": "command", "command": "python -m onemind backup"}]}
     path.write_text(json.dumps({"hooks": {"SessionStart": [mine]}}))
     clients._hooks(path, "claude-code", home, True)
+    monkeypatch.setattr(clients, "_asks_server", lambda program: new)  # an old hook gives way to the one that asks the open server
     clients._hooks(path, "claude-code", home, True)
-    assert json.loads(path.read_text())["hooks"]["SessionStart"][0] == mine and path.read_text().count("hook claude-code") == 2
+    clients._hooks(path, "claude-code", home, True)
+    assert json.loads(path.read_text())["hooks"]["SessionStart"][0] == mine
+    assert (path.read_text().count("hook claude-code"), path.read_text().count('"mcp_tool"')) == ((1, 1) if new else (2, 0))
     clients._hooks(path, "claude-code", home, False)
     assert json.loads(path.read_text())["hooks"] == {"SessionStart": [mine]}
 

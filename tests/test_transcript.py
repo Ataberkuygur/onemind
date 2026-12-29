@@ -129,7 +129,7 @@ def test_what_was_taken_over_is_not_offered_again(home, tmp_path):
     brain = Brain(home)
     home.listens = "claude-code"
     path = work(brain, tmp_path, "aaaaaaaa-1", "Poppy tanıtım videosu", "/w/1", "Kesimi yap", "Altyazı ekle")
-    tool = build(brain)._tool_manager._tools["recall"].fn
+    tool = build(brain).tools["recall"][0]
     got = tool(conversation="aaaaaaaa-1")["passages"]
     assert [p["who"] for p in got] == ["user", "user", "ai"] and "kapak kaldı" in got[-1]["text"]
     assert "Poppy" not in ask(brain, "devam", "/w/1", "n2")

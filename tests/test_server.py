@@ -101,9 +101,9 @@ def test_a_second_wording_finds_what_the_first_misses(home, notes):
 
 
 def test_a_program_that_stays_open_makes_its_backup_too(home):
-    tool = build(Brain(home))._tool_manager.get_tool("add_note")
-    tool.fn(title="A", body="x")
+    tool = build(Brain(home)).tools["add_note"][0]
+    tool(title="A", body="x")
     old = store.backups(home)[0]
     os.utime(old, (0, 0))
-    tool.fn(title="B", body="x")
+    tool(title="B", body="x")
     assert len(store.backups(home)) == 2

@@ -79,6 +79,11 @@ def listen(home: Home, prompt: str, program: str) -> None:
         write(home.state / "heard.json", json.dumps(rows, ensure_ascii=False).encode(), safe=False)
 
 
+def times(home: Home) -> list[float]:
+    """When the user wrote, in any program on this computer."""
+    return [when for when, _, _ in _read(home)]
+
+
 def said(home: Home, source: str, value: str = "") -> bool | None:
     """True: the quoted words are in a message of the user. False: they are not. None: it cannot be told."""
     rows = _read(home) if home.listens else []

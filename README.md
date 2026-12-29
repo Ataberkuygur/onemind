@@ -28,12 +28,13 @@ A plain memory keeps the latest text. OneMind keeps the evidence. A guess of the
 - **Speaks by itself, and only when needed.** In Claude Code and Codex, name a project and the AI gets what holds in it, first what your message is about, once per conversation. Any other message gets a note only when one clearly fits.
 - **Found in other words too.** The AI that saves something also writes down the words you may ask with later: the everyday word, the purpose, the other language. `onemind enrich` does the same for notes you already have.
 - **Knows your day.** Ask "what do I have tomorrow?" or "what is on this week?" in Claude Code or Codex and get the dated tasks of all projects.
+- **Knows where things stand.** Say "where do we stand?" and get what was decided, finished and left open since your last long break, in every conversation and on every computer. "What changed since yesterday evening?" and "what did we decide last week?" work too.
 - **Knows how you want things.** "Keep my mails short, start with Hi" opens every conversation in Claude Code and Codex; other programs get it when they ask OneMind.
 - **You have the last word.** `onemind web` shows what was saved today. Change it, take it back, or add a fact yourself. A guess stays out of focus until you confirm it.
 - **Goes along to your phone.** Copy a project as text into ChatGPT, Gemini or any other app that cannot connect. Nothing private is in it.
 - **Private notes stay locked.** OneMind's tools give the AI no way to open them. You do that, in a terminal, for a few minutes.
 - **Your files, plain.** Notes are Markdown, facts are lines of text. Open the folder in Obsidian or any editor.
-- **Small.** No account, no cloud service of its own, no model to download, no background service. Two direct dependencies.
+- **Small.** No account, no cloud service of its own, no model to download, no background service. One dependency.
 
 ## Install
 
@@ -147,7 +148,7 @@ Up to 760 invented Turkish notes and 303 questions that were not used to tune th
 
 When the AI searches by itself, with two wordings, the right note is among the first three for 95% of 149 questions; without the words that an AI adds when it saves, for 87%. These questions were also used to tune the search.
 
-With about 1,000 notes and 600 facts a message waits 0.4 seconds for OneMind on a busy Windows laptop. In version 1.5 it was 1.4 seconds.
+With about 1,000 notes and 600 facts a message waits less than 0.1 seconds for OneMind on a busy Windows laptop, because Claude Code (2.1.328 or later) and Codex (0.177 or later) ask the OneMind that is open already. In version 1.6 it was 0.4 seconds, in 1.5 it was 1.4. Set up by an older version? Close both, run `onemind setup` once, and open them again.
 
 A note counts as right if the question set names it as the answer or as useful too. [`bench/turkish_search.py`](bench/turkish_search.py) repeats the measurement and says where the questions come from.
 

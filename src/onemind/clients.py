@@ -13,6 +13,8 @@ from pathlib import Path
 from .store import Home, write
 
 EVENTS = ("SessionStart", "UserPromptSubmit")
+PROGRAMS = {"claude-code": "claude", "codex": "codex"}
+SINCE = {"claude-code": (2, 1, 328), "codex": (0, 177)}  # from here on a hook may ask a server that is already open
 OURS = re.compile(r" -m onemind .*\bhook (?:claude-code|codex)\b")  # not a hook of the user that runs `onemind backup`
 
 
@@ -63,18 +65,33 @@ def hook_line(words: list[str], windows: bool = os.name == "nt") -> str:
     return " ".join(f'"{w}"' if re.search(r"[^\w./:-]", w) else w for w in (w.replace("\\", "/") for w in words)) if windows else shlex.join(words)
 
 
+def _asks_server(program: str) -> bool:
+    """Whether this version of the program can ask the open server, which takes a tenth of the time of a new process."""
+    try:
+        done = subprocess.run([shutil.which(PROGRAMS[program]) or "", "--version"], capture_output=True, text=True, timeout=20, stdin=subprocess.DEVNULL)
+        return tuple(map(int, re.search(r"(\d+)\.(\d+)\.(\d+)", done.stdout).groups())) >= SINCE[program]
+    except (OSError, ValueError, AttributeError, subprocess.SubprocessError):
+        return False
+
+
 def _hooks(path: Path, program: str, home: Home, add: bool) -> None:
     line = hook_line(command(home, "hook", program))
+    start = {"type": "command", "command": line, "timeout": 10}
+    ask = {"type": "mcp_tool", "server": "onemind", "tool": "message", "timeout": 10, "input": {
+        name: f"${{{name}}}" for name in ("prompt", "session_id", "cwd", "transcript_path")}}
+    if program == "claude-code":
+        ask["onFailure"] = "continue"  # the message goes to the AI, also when our server is gone
+    wanted = {"SessionStart": start, "UserPromptSubmit": ask if add and _asks_server(program) else start}  # a conversation starts before the servers do
 
     def others(entry) -> list:
-        return [h for h in entry.get("hooks", []) if not OURS.search(str(h.get("command")))]
+        return [h for h in entry.get("hooks", []) if not OURS.search(str(h.get("command"))) and (h.get("type"), h.get("server")) != ("mcp_tool", "onemind")]
 
     def change(data):
         hooks = data.setdefault("hooks", {})
         for event in EVENTS:
             entries = [e | {"hooks": others(e)} if e.get("hooks") else e for e in hooks.get(event, []) if others(e) or not e.get("hooks")]
             if add:
-                entries.append({"hooks": [{"type": "command", "command": line, "timeout": 10}]})
+                entries.append({"hooks": [wanted[event]]})
             hooks[event] = entries
             if not entries:
                 del hooks[event]
@@ -138,7 +155,7 @@ CLIENTS = {
 }
 # What the person still has to do, per program.
 NEXT = {
-    "claude-code": "restart it",
+    "claude-code": "restart it; a conversation that stays open hears nothing from OneMind until then",
     "codex": "restart it, type /hooks and trust the two OneMind hooks; until then it must be told to look in OneMind",
     "claude-desktop": "quit it completely and open it again",
     "cursor": "restart it and allow OneMind when it asks",
@@ -149,10 +166,20 @@ def installed() -> list[str]:
     return [name for name, (present, _) in CLIENTS.items() if present()]
 
 
+def _our_hooks(name: str) -> str:
+    path = {"claude-code": _folder("CLAUDE_CONFIG_DIR", ".claude") / "settings.json", "codex": _folder("CODEX_HOME", ".codex") / "hooks.json"}.get(name)
+    text = path.read_text("utf-8-sig") if path and path.is_file() else ""
+    return text if OURS.search(text) else ""
+
+
 def connected() -> list[str]:
     """Also programs whose command is gone while our hooks still stand in their settings."""
-    hooks = {"claude-code": _folder("CLAUDE_CONFIG_DIR", ".claude") / "settings.json", "codex": _folder("CODEX_HOME", ".codex") / "hooks.json"}
-    return [name for name in CLIENTS if name in installed() or name in hooks and hooks[name].is_file() and OURS.search(hooks[name].read_text("utf-8-sig"))]
+    return [name for name in CLIENTS if name in installed() or _our_hooks(name)]
+
+
+def slow() -> list[str]:
+    """Programs set up by an older version, where each message still starts a process."""
+    return [name for name in PROGRAMS if (hooks := _our_hooks(name)) and not re.search(r'"server": "onemind"', hooks) and _asks_server(name)]
 
 
 def connect(name: str, home: Home, add: bool = True) -> None:

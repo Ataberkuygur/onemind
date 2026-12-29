@@ -86,9 +86,8 @@ def test_a_moved_folder_is_reported_and_not_replaced(home):
     home.root.rename(home.root.with_name("elsewhere"))
     with pytest.raises(ValueError, match="missing or was moved"):
         Home(new=False)
-    import asyncio
-    with pytest.raises(Exception, match="missing or was moved"):
-        asyncio.run(server.call_tool("record_fact", dict(subject="a", key="b", value="c", kind="user", source="chat")))
+    said = server.call("record_fact", dict(subject="a", key="b", value="c", kind="user", source="chat"))
+    assert said["isError"] and "missing or was moved" in said["content"][0]["text"]
     event = json.dumps({"hook_event_name": "SessionStart", "session_id": "s"}).encode()
     done = subprocess.run([sys.executable, "-m", "onemind", "hook", "codex"], input=event, capture_output=True)
     assert done.returncode == 0 and "moved" in json.loads(done.stdout)["systemMessage"] and not home.root.exists()

@@ -45,7 +45,7 @@ def answer(brain: Brain, event: dict, program: str = "claude-code") -> str:
     else:
         mine = before
         told = {digest(line.encode())[:12] for line in news}
-        text, sent = brain.for_prompt(prompt, mine.get("last"), {*mine.get("sent", []), *told})
+        text, sent = brain.for_prompt(prompt, mine.get("last"), {*mine.get("sent", []), *told}, set(mine.get("about", [])))
         sent |= told
         text = "\n\n".join(filter(None, [text, brain.moment(prompt, not mine.get("last"), mine.get("count", 0) + 1, id, folder, program)]))
     text = "\n\n".join(filter(None, [news and NEWS + "\n".join(news), text]))
@@ -65,13 +65,17 @@ def answer(brain: Brain, event: dict, program: str = "claude-code") -> str:
     return text
 
 
+def reply(brain: Brain, event: dict, program: str) -> str:
+    with brain.notes.still():  # one look at the disk is enough for one message
+        text = answer(brain, event, program)
+    return json.dumps({"hookSpecificOutput": {"hookEventName": event["hook_event_name"], "additionalContext": text}}) if text else ""
+
+
 def main(program: str) -> None:
     event = {}
     try:
         event = json.loads(sys.stdin.buffer.read())
-        if text := answer(Brain(Home(new=False)), event, program):
-            out = {"hookSpecificOutput": {"hookEventName": event["hook_event_name"], "additionalContext": text}}
-            sys.stdout.buffer.write(json.dumps(out).encode())
+        sys.stdout.buffer.write(reply(Brain(Home(new=False)), event, program).encode())
     except Exception as error:  # noqa: BLE001 - see above
         if isinstance(event, dict) and event.get("hook_event_name") == "SessionStart":
             why = f"{error}" if isinstance(error, ValueError) else "Run `onemind doctor`"

@@ -98,6 +98,8 @@ def doctor(home, args) -> int:
     print("\n".join(f"  ! {p}" for p in problems[:20]) or "No problems found.")
     if len(problems) > 20:
         print(f"  ! and {len(problems) - 20} more")
+    if slow := clients.slow():
+        print(f"Tip: {' and '.join(slow)} can ask OneMind much faster now. Close it, run `onemind setup`, and open it again.")
     return bool(problems)
 
 

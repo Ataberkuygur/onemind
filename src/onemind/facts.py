@@ -146,6 +146,12 @@ def live(claim: dict) -> bool:
     return claim["status"] == "current" and claim.get("task") not in {"done", "cancelled"}
 
 
+def learned(claim: dict) -> dt.datetime:
+    """When this became news, in local time: what was true long before it was written down is none."""
+    wrote, true = dt.datetime.fromisoformat(claim["recorded_at"]).astimezone().replace(tzinfo=None), dt.datetime.fromisoformat(claim["effective_at"])
+    return wrote if true.date() >= wrote.date() - dt.timedelta(days=1) else true
+
+
 def warning(claim: dict, today: dt.date | None = None) -> str | None:
     """Why this should be checked before anyone acts on it."""
     today = today or dt.date.today()

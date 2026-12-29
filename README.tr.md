@@ -28,12 +28,13 @@ Sıradan bir hafıza son yazılanı tutar. OneMind kanıtı tutar. Yapay zekân�
 - **Kendiliğinden konuşur, gerekmedikçe susar.** Claude Code ve Codex'te bir projenin adını an, yapay zekâ onun güncel durumunu görür, önce mesajının konusuyla ilgili olanı; konuşma başına bir kez. Diğer mesajlara ancak gerçekten uyan bir not varsa eklenir.
 - **Başka kelimelerle de bulur.** Bir şeyi kaydeden yapay zekâ, onu sonra hangi kelimelerle sorabileceğini de yazar: günlük karşılığı, ne işe yaradığı, öbür dildeki adı. Eldeki notların için aynısını `onemind enrich` yapar.
 - **Gününü bilir.** Claude Code ya da Codex'te "yarın ne var?" ya da "bu hafta ne yapmam lazım?" de; bütün projelerdeki tarihli işlerin gelir.
+- **Nerede kaldığınızı bilir.** "Durumlar ne?" de; son uzun aradan beri bütün sohbetlerinde ve bilgisayarlarında ne kararlaştırıldı, ne bitti, ne yarım kaldı, gelir. "Dün akşam 8'den beri ne değişti?" ve "geçen hafta ne karar verdik?" de olur.
 - **Nasıl istediğini bilir.** "Maillerimi kısa yaz, Selam ile başla" dediysen bu, Claude Code ve Codex'te her konuşmanın başında durur; diğer programlar OneMind'a sorunca alır.
 - **Son söz senin.** `onemind web` bugün ne kaydedildiğini gösterir. Değiştir, geri al ya da kendin ekle. Tahmin, sen onaylayana kadar bulanık durur.
 - **Telefonuna da gelir.** Bir projeyi yazı olarak kopyala; ChatGPT, Gemini ya da bağlanamayan başka bir uygulamaya yapıştır. İçinde özel bilgi olmaz.
 - **Özel notlar kilitli.** OneMind'ın araçlarında yapay zekânın onları açabileceği bir yol yok. Kilidi sen, terminalden, birkaç dakikalığına açarsın.
 - **Dosyalar senin, düz metin.** Notlar Markdown, bilgiler satır satır yazı. Klasörü Obsidian'da ya da istediğin düzenleyicide aç.
-- **Küçük.** Hesap yok, kendi bulutu yok, indirilecek model yok, arkada çalışan servis yok. Doğrudan iki bağımlılık.
+- **Küçük.** Hesap yok, kendi bulutu yok, indirilecek model yok, arkada çalışan servis yok. Tek bağımlılık.
 
 ## Kurulum
 
@@ -147,7 +148,7 @@ En çok 760 uydurma Türkçe not ve aramayı ayarlarken kullanılmamış 303 sor
 
 Yapay zekâ kendisi iki ayrı sözle aradığında, doğru not 149 sorunun %95'inde ilk üçte; kaydederken eklenen kelimeler olmadan %87'sinde. Bu sorular aramayı ayarlarken de kullanıldı.
 
-Yaklaşık 1.000 not ve 600 bilgiyle, meşgul bir Windows dizüstünde bir mesaj OneMind'ı 0,4 saniye bekliyor. 1.5 sürümünde 1,4 saniyeydi.
+Yaklaşık 1.000 not ve 600 bilgiyle, meşgul bir Windows dizüstünde bir mesaj OneMind'ı 0,1 saniyeden az bekliyor; çünkü Claude Code (2.1.328 ve sonrası) ve Codex (0.177 ve sonrası) zaten açık duran OneMind'a soruyor. 1.6 sürümünde 0,4, 1.5'te 1,4 saniyeydi. Eski bir sürümle mi kurmuştun? İkisini de kapat, bir kez `onemind setup` çalıştır, yeniden aç.
 
 Soru setinin cevap ya da faydalı dediği not doğru sayılır. [`bench/turkish_search.py`](bench/turkish_search.py) ölçümü tekrarlar ve soruların nereden geldiğini söyler.
 

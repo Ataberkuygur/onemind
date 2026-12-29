@@ -1,18 +1,16 @@
 """The MCP server: one process per client, talking over stdin and stdout. No port, no service, no password."""
 from __future__ import annotations
 
+import datetime as dt
 import functools
 import os
 import sys
 
-from mcp.server.fastmcp import FastMCP
-from mcp.server.fastmcp.exceptions import ToolError
-from mcp.types import ToolAnnotations
-
-from . import facts, heard, store, transcript
+from . import __version__, facts, heard, hooks, store, transcript
 from .brain import GENERAL, Brain, fact_line
 from .hooks import HOOKED
 from .moments import LEFT, lasting
+from .protocol import Server
 from .store import soon
 
 INSTRUCTIONS = """OneMind is the user's memory: Markdown notes, and facts that carry who said them, when, and what they replaced.
@@ -39,25 +37,21 @@ def _backup(home: store.Home) -> None:
         print(f"onemind: no backup was made: {error}", file=sys.stderr)
 
 
-def build(brain: Brain | None = None) -> FastMCP:
+def build(brain: Brain | None = None) -> Server:
     brain = brain or Brain()
-    server = FastMCP("OneMind", instructions=INSTRUCTIONS)
+    server = Server("OneMind", __version__, INSTRUCTIONS)
 
     def tool(writes: bool = False):
         def wrap(function):
             @functools.wraps(function)
-            def run(*args, **kwargs):
-                try:
-                    brain.home.create()  # says so when the folder is gone
-                    _backup(brain.home)
-                    answer = function(*args, **kwargs)
-                    if writes:
-                        soon(brain.home)
-                    return answer
-                except (ValueError, KeyError, OSError) as error:
-                    raise ToolError(str(error.args[0] if isinstance(error, KeyError) else error)) from error
-            hints = ToolAnnotations(readOnlyHint=not writes, destructiveHint=False, openWorldHint=False)
-            return server.tool(annotations=hints)(run)
+            def run(*args, **given):
+                brain.home.create()  # says so when the folder is gone
+                _backup(brain.home)
+                answer = function(*args, **given)
+                if writes:
+                    soon(brain.home)
+                return answer
+            return server.tool(run, readOnlyHint=not writes, destructiveHint=False, openWorldHint=False)
         return wrap
 
     def saved(note) -> dict:
@@ -145,16 +139,33 @@ def build(brain: Brain | None = None) -> FastMCP:
                             task="done" if finished else "open")
 
     @tool()
-    def list_facts(subject: str = "", history: bool = False) -> dict:
+    def list_facts(subject: str = "", history: bool = False, since: str = "") -> dict:
         """Current facts, all or about one subject, with their sources and warnings. Finished tasks appear only when a subject is
-        named. history: every earlier value too."""
+        named. history: every earlier value too. since: a day or a time (2026-01-31 18:00), for what was saved from then on, the newest first,
+        with what was finished: where do things stand, what did we decide last week?"""
         rows = facts.listing(brain.home, subject, history, brain.home.unlocked())
-        finished = 0 if subject.strip() or history else sum(r.get("task") in {"done", "cancelled"} for r in rows)
+        if since.strip():
+            try:
+                start = dt.datetime.fromisoformat(since.strip()).replace(tzinfo=None)
+            except ValueError:
+                raise ValueError("since must be a day or a time such as 2026-01-31 or 2026-01-31 18:00") from None
+            rows = sorted((r for r in rows if facts.learned(r) >= start), key=facts.learned, reverse=True)
+        finished = 0 if subject.strip() or history or since.strip() else sum(r.get("task") in {"done", "cancelled"} for r in rows)
         if finished:
             rows = [r for r in rows if r.get("task") not in {"done", "cancelled"}]
         return {"count": len(rows), "facts": [{"status": r["status"], "text": fact_line(r)} for r in rows[:100]],
                 **({"note": f"{len(rows) - 100} more; name a subject"} if len(rows) > 100 else {}),
                 **({"finished_tasks_not_shown": finished} if finished else {})}
+
+    def message(prompt: str, session_id: str, cwd: str = "", transcript_path: str = "") -> str:
+        """For the hook of the program, when the user writes something: this server is open already, a process of its own is not."""
+        event = {"hook_event_name": "UserPromptSubmit", "prompt": prompt, "session_id": session_id, "cwd": cwd, "transcript_path": transcript_path}
+        try:
+            return hooks.reply(brain, event, brain.home.listens or "claude-code")
+        except Exception as error:  # noqa: BLE001 - the message must reach the AI whatever happens here
+            print(f"onemind: {type(error).__name__}: {error}", file=sys.stderr)
+            return ""
+    server.tool(message, listed=False)
 
     return server
 
@@ -165,4 +176,4 @@ def serve(home: store.Home, client: str = "") -> None:
     if client:
         home.used(f"{client}.server")
     _backup(home)
-    build(brain).run("stdio")
+    build(brain).run()
