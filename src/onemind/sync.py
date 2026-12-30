@@ -19,7 +19,7 @@ import time
 import unicodedata
 from pathlib import Path
 
-from . import __version__
+from . import __version__, talks
 from .store import (
     Conflict,
     Home,
@@ -100,8 +100,16 @@ def peer(home: Home) -> None:
     """The other end, started over SSH: says what is here, then reads and writes what it is told."""
     side = Side(home)
     _say(sys.stdout.buffer, {"onemind": __version__, "protocol": PROTOCOL, "machine": home.machine(), "rules": _rules(home), "files": side.files})
+    desk = None
     for line in sys.stdin.buffer:
         order = json.loads(line)
+        if "talk" in order:
+            desk = desk or talks.Desk(home)
+            try:
+                _say(sys.stdout.buffer, {"talk": talks.answer(desk, order["talk"])})
+            except (OSError, ValueError, KeyError) as error:
+                _say(sys.stdout.buffer, {"error": str(error)})
+            continue
         if order.get("backup"):
             backup(home)
         _say(sys.stdout.buffer, {"files": side.read(order.get("get", [])), "failed": side.apply(order.get("put", {}), order.get("delete", []))})
@@ -142,6 +150,38 @@ def _call(host: str):
         if "memory folder" in why:
             break
     raise ValueError(f"OneMind did not answer on {host}. Install it there and run `onemind setup` once. ({why})")
+
+
+def _end(process) -> None:
+    process.stdin.close()
+    process.stdout.close()
+    try:
+        process.wait(10)
+    except subprocess.TimeoutExpired:
+        process.kill()
+
+
+def conversations(home: Home, host: str) -> dict:
+    """After the memory, over a connection of its own: the first time may take long, and the memory does not wait for it."""
+    with (home.state / "talks.lock").open("a+b") as only:
+        try:
+            _acquire(only, 0)
+        except TimeoutError:
+            return {"received": 0, "sent": 0, "left": []}
+        process, hello = _call(host)
+        try:
+            def ask(*order):
+                _say(process.stdin, {"talk": order})
+                if not (line := process.stdout.readline()):
+                    raise ValueError(f"the connection to {host} broke off; nothing is lost, the next sync goes on")
+                found = json.loads(line)
+                if "talk" not in found:
+                    raise ValueError(found.get("error") or f"OneMind {hello['onemind']} on {host} is too old for conversations; update it there")
+                return found["talk"]
+            return talks.run(home, ask)
+        finally:
+            _end(process)
+            _release(only)
 
 
 def run(home: Home, host: str) -> dict:
@@ -210,12 +250,7 @@ def run(home: Home, host: str) -> dict:
         write(path, json.dumps(final).encode())
         return {"received": len(put_here), "sent": len(put_there), "deleted": len(gone_here) + len(gone_there), "twice": twice, "failed": failed}
     finally:
-        process.stdin.close()
-        process.stdout.close()
-        try:
-            process.wait(10)
-        except subprocess.TimeoutExpired:
-            process.kill()
+        _end(process)
 
 
 def _keep(home: Home, host: str, entry: dict | None) -> None:
@@ -224,19 +259,21 @@ def _keep(home: Home, host: str, entry: dict | None) -> None:
         write(home.state / "computers.json", json.dumps(known | ({host: entry} if entry is not None else {})).encode())
 
 
-def sync(home: Home, host: str = "", stop: bool = False, quiet: bool = False) -> int:
+def sync(home: Home, host: str = "", stop: bool = False, quiet: bool = False, talk: bool = False) -> int:
     """`onemind sync`: with a host, connect it and remember it; without, go through all that are connected."""
     if host and not re.fullmatch(r"\w[\w.@:-]*", host):
         raise ValueError("give the computer as you would to ssh, such as anna@192.168.1.20 or a name from your SSH settings")
     if stop:
         for name in [host] if host else computers(home):
             _keep(home, name, None)
+        if not any(e.get("talks") for e in computers(home).values()):
+            talks.timer(home, False)
         print("Disconnected. Each computer keeps what it has.")
         return 0
     if quiet:
         time.sleep(WAIT)
         (home.state / "sync.due").unlink(missing_ok=True)  # what is saved from now on needs a sync of its own
-    hosts, bad = [host] if host else list(computers(home)), 0
+    hosts, bad, going = [host] if host else list(computers(home)), 0, {}
     if not hosts:
         raise ValueError("no other computer is connected; run `onemind sync HOST`, with the name or address that you use for ssh")
     home.create()
@@ -254,13 +291,26 @@ def sync(home: Home, host: str = "", stop: bool = False, quiet: bool = False) ->
                     print(f"{name}: {error}", file=sys.stderr)
                     continue
                 notes = [f"{n.partition('/')[2]}: {why}" for n, why in done["failed"].items()]
-                _keep(home, name, {"last": f"{dt.datetime.now():%Y-%m-%d %H:%M}", "left": notes[:5]})
+                _keep(home, name, {"last": f"{dt.datetime.now():%Y-%m-%d %H:%M}", "left": notes[:5]} | ({"talks": True} if talk or entry.get("talks") else {}))
+                if talk or entry.get("talks"):
+                    going[name] = notes
                 if not quiet:
                     print(f"{name}: {done['received']} files came here, {done['sent']} went there, {done['deleted']} deleted")
                     print("".join(f"  both versions kept: {n.partition('/')[2]}\n" for n in done["twice"])
                           + "".join(f"  not copied: {n}\n" for n in notes), end="")
         finally:
             _release(only)
+    for name, notes in going.items():
+        try:
+            done = conversations(home, name)
+        except (ValueError, OSError) as error:
+            bad += 1
+            done = {"received": 0, "sent": 0, "left": [f"conversations: {error}"]}
+        _keep(home, name, computers(home).get(name, {}) | {"left": (notes + done["left"])[:5]})
+        if not quiet:
+            print(f"{name}: {done['received']} conversations came here, {done['sent']} went there" + "".join(f"\n  {n}" for n in done["left"]))
+    if talk and not bad:
+        talks.timer(home, True)
     if host and not bad:
         print("From now on this happens by itself: this computer syncs when you write to your AI and when it saves something.")
     return bad

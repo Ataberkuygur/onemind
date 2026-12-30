@@ -25,6 +25,7 @@ A plain memory keeps the latest text. OneMind keeps the evidence. A guess of the
 - **Learns from "not like that".** It puts it right, then asks whether that should hold from now on. After your yes every program knows.
 - **Holds you to your decisions.** Ask for something you once ruled out, and it tells you before it starts.
 - **One memory on all your computers.** `onemind sync other-computer`, once. From then on they keep each other up to date, directly, without a cloud.
+- **Go on with a conversation on your other computer.** Begun with Claude Code on the laptop, continued on the desktop, with all that was said. `onemind sync other-computer --conversations`, once.
 - **Speaks by itself, and only when needed.** In Claude Code and Codex, name a project and the AI gets what holds in it, first what your message is about, once per conversation. Any other message gets a note only when one clearly fits.
 - **Found in other words too.** The AI that saves something also writes down the words you may ask with later: the everyday word, the purpose, the other language. `onemind enrich` does the same for notes you already have.
 - **Knows your day.** Ask "what do I have tomorrow?" or "what is on this week?" in Claude Code or Codex and get the dated tasks of all projects.
@@ -117,6 +118,7 @@ This makes both memories the same and remembers the other computer. Afterwards i
 
 - It needs `ssh` to that computer without a password (a key). On the Mac turn on *Remote Login*, on Windows install *OpenSSH Server*. The files go from one computer to the other, encrypted, and nowhere else. If one is off, it catches up later.
 - The computer where you ran the command starts every sync. What is saved on the other one arrives when you next write to an AI here.
+- With `--conversations`, those with Claude Code of the last three days that are not archived come along, in both directions; on a Mac every two minutes. The desktop app shows new ones when it starts or when you change the account; in a terminal, `claude --resume` has them at once. Files that you worked on stay where they are, and so do conversations with Codex. If one went on in both computers, each keeps its own. Whatever was said in them goes along, also from private notes.
 - Facts from both sides are joined. If a note changed on both, both versions stay. A note deleted on one is moved to `deleted` in the backups folder of the other.
 - Private notes go along and stay locked there. Attachments and `onemind.toml` do not go along.
 

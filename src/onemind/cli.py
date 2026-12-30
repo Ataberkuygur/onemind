@@ -163,6 +163,7 @@ def main(argv: list[str] | None = None) -> int:
     add("restore", "unpack a backup into an empty folder", (("file",), dict(type=Path)), (("target",), dict(type=Path)))
     add("sync", "one memory on several computers: connect another one over SSH, or bring all that are connected up to date",
         (("host",), dict(nargs="?", default="", help="as you would give it to ssh, such as anna@192.168.1.20")),
+        (("--conversations",), dict(action="store_true", help="also those with Claude Code, so that you go on with them on the other computer")),
         (("--stop",), dict(action="store_true", help="disconnect; every computer keeps what it has")),
         (("--quiet",), dict(action="store_true", help=argparse.SUPPRESS)))
     add("peer", "started by `onemind sync` on another computer")
@@ -189,7 +190,7 @@ def main(argv: list[str] | None = None) -> int:
         return int(job(home, args) or 0)
     if args.job in {"sync", "peer"}:
         from . import sync
-        return sync.peer(home) or 0 if args.job == "peer" else sync.sync(home, args.host, args.stop, args.quiet)
+        return sync.peer(home) or 0 if args.job == "peer" else sync.sync(home, args.host, args.stop, args.quiet, args.conversations)
     if args.job == "serve":
         from .server import serve
         serve(home, args.client)

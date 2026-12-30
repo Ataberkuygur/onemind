@@ -8,7 +8,7 @@ import json
 import re
 import sys
 
-from . import facts, heard, moments, transcript
+from . import facts, heard, moments, talks, transcript
 from .brain import Brain
 from .store import Home, digest, masked, soon, write
 
@@ -56,6 +56,8 @@ def answer(brain: Brain, event: dict, program: str = "claude-code") -> str:
     elif opening and set(transcript.known(brain.home, folder, "", program)) - {id}:
         text += ("\n\nEarlier conversations in this folder are kept on this computer, with all that was said, done and shown in them. Before you say that you do not know, "
                  "did not do or did not see something of this work, call OneMind's recall.")
+    if opening and (came := talks.moved(brain.home, id)):
+        text += f"\n\n{came}"
     about = brain.dealt(f"{prompt}\n{text}")
     where = str(event.get("transcript_path") or mine.get("path", ""))
     with brain.home.lock():

@@ -25,6 +25,7 @@ Sıradan bir hafıza son yazılanı tutar. OneMind kanıtı tutar. Yapay zekân�
 - **"Öyle yapma"dan ders çıkarır.** Önce düzeltir, sonra bundan böyle hep böyle mi olsun diye sorar. Evet dersen bütün programların bilir.
 - **Kararlarını hatırlatır.** Daha önce olmaz dediğin bir şeyi istersen, başlamadan önce söyler.
 - **Bütün bilgisayarlarında tek hafıza.** Bir kez `onemind sync öbür-bilgisayar`. Sonra birbirlerini doğrudan, bulutsuz güncel tutarlar.
+- **Sohbete öbür bilgisayarda devam.** Claude Code ile laptopta başla, masaüstünde kaldığın yerden sürdür; konuşulan her şey orada. Bir kez `onemind sync öbür-bilgisayar --conversations`.
 - **Kendiliğinden konuşur, gerekmedikçe susar.** Claude Code ve Codex'te bir projenin adını an, yapay zekâ onun güncel durumunu görür, önce mesajının konusuyla ilgili olanı; konuşma başına bir kez. Diğer mesajlara ancak gerçekten uyan bir not varsa eklenir.
 - **Başka kelimelerle de bulur.** Bir şeyi kaydeden yapay zekâ, onu sonra hangi kelimelerle sorabileceğini de yazar: günlük karşılığı, ne işe yaradığı, öbür dildeki adı. Eldeki notların için aynısını `onemind enrich` yapar.
 - **Gününü bilir.** Claude Code ya da Codex'te "yarın ne var?" ya da "bu hafta ne yapmam lazım?" de; bütün projelerdeki tarihli işlerin gelir.
@@ -117,6 +118,7 @@ Bu, iki hafızayı aynı yapar ve öbür bilgisayarı hatırlar. Bundan sonrası
 
 - O bilgisayara şifre sormadan (anahtarla) `ssh` gerekir. Mac'te *Uzaktan Oturum Açma*yı aç, Windows'ta *OpenSSH Sunucusu*nu kur. Dosyalar bir bilgisayardan öbürüne şifreli gider, başka hiçbir yere gitmez. Biri kapalıysa sonra yetişir.
 - Eşitlemeyi hep komutu çalıştırdığın bilgisayar başlatır. Öbüründe kaydedilen, burada bir yapay zekâya bir sonraki yazışında gelir.
+- `--conversations` ile son üç günün arşivlenmemiş Claude Code sohbetleri de iki yöne gider; Mac'te iki dakikada bir. Masaüstü uygulaması yenileri açılışta ya da hesap değişince gösterir; terminalde `claude --resume` hemen bulur. Üzerinde çalıştığın dosyalar ve Codex sohbetleri gitmez. Bir sohbet iki bilgisayarda da ilerlediyse her biri kendininkini tutar. Sohbette geçen her şey gider, özel notlardan okunanlar da.
 - İki tarafın bilgileri birleşir. Bir not iki tarafta da değiştiyse iki hali de kalır. Birinde silinen not, öbüründe yedek klasöründeki `deleted` içine taşınır.
 - Özel notlar da gider ve orada da kilitli kalır. Ekler ve `onemind.toml` gitmez.
 
