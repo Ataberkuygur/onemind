@@ -110,7 +110,7 @@ def _own() -> tuple[list[tuple[str, str, str, str, str]], int]:
                     found.append(("Codex", title[2:].strip(), title[2:].removeprefix("Task Group:").strip(), text.strip(), day))
         elif path.name != "MEMORY.md":  # that is only their list
             note = parse("", path, raw)
-            if note.body.strip() and not note.broken:
+            if note.body.strip() and not note.marked:  # what is private or cannot be read stays where it is
                 title = str(note.meta.get("name") or path.stem).replace("-", " ").replace("_", " ")
                 about = str(note.meta.get("description") or "").strip()
                 found.append(("Claude Code", f"{path.parent.parent.name}/{path.stem}", title, f"{about}\n\n{note.body.strip()}".strip(), day))

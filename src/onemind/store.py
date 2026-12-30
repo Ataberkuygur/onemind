@@ -335,6 +335,8 @@ def restore(path: Path, target: Path) -> int:
     with zipfile.ZipFile(path) as archive:
         names = json.loads(archive.read("manifest.json"))
         config = archive.read("onemind.toml").decode("utf-8-sig") if "onemind.toml" in names else ""
+        if odd := [n for n in names if n != "onemind.toml" and not re.fullmatch(r"notes/.+\.md|facts/[^/]+\.jsonl", n, re.I)]:
+            raise ValueError(f"this is not a backup of OneMind: {odd[0]!r} does not belong into one")
         settings = tomllib.loads(config)
         notes = Path(str(settings.get("notes", "notes")))
         hides = archive.comment == b"private"
@@ -410,5 +412,6 @@ def soon(home: Home, every: float = 0) -> None:
     ran.touch()
     import subprocess
     options = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {"start_new_session": True}
-    subprocess.Popen([sys.executable, "-m", "onemind", "--home", str(home.root), "sync", "--quiet"], stdin=subprocess.DEVNULL,
+    # this starts in the folder of the project at hand: neither its onemind.py nor, on Windows, its ssh.exe may be taken for ours
+    subprocess.Popen([sys.executable, "-P", "-m", "onemind", "--home", str(home.root), "sync", "--quiet"], cwd=home.state, stdin=subprocess.DEVNULL,
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **options)

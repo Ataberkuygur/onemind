@@ -36,6 +36,9 @@ def setup(home, args) -> int:
     if not chosen:
         print("  No AI program found, so nothing is connected yet. Any MCP client can run:\n  ", clients.hook_line(clients.command(home, "serve")))
         return 1
+    if any(e.get("talks") for e in computers(home).values()):
+        from . import talks
+        talks.timer(home, True)
     if failed < len(chosen):
         print("Then tell one program something you decided, and ask another one about it. `onemind doctor` shows who really came here.")
         print("`onemind import` brings in what Claude Code and Codex already remember about you, so that you do not begin with an empty memory.")
@@ -52,6 +55,9 @@ def remove(home, args) -> int:
         except (ValueError, OSError, subprocess.SubprocessError) as error:
             failed += 1
             print(f"  NOT disconnected  {name}: {error}")
+    if not args.client:
+        from . import talks
+        talks.timer(home, False)
     print(f"Your notes stay in {home.root}\nThe index and lock are in {home.state} and may be deleted.")
     return failed
 
@@ -62,6 +68,10 @@ def doctor(home, args) -> int:
     from .hooks import HOOKED
     brain, problems = Brain(home), []
     everything, (claims, bad) = brain.notes.all(), facts.claims(home)
+    hidden = set() if home.unlocked() else brain.notes.hidden()
+
+    def called(note) -> str:  # an AI may be the one who asks
+        return "a private note" if note.id in hidden and not note.broken else note.id
     problems += [f"{n.id}: not UTF-8, or the lines at the top cannot be read; hidden from the AI until fixed"
                  for n in everything.values() if n.broken]
     try:
@@ -71,7 +81,7 @@ def doctor(home, args) -> int:
     if bad:
         problems.append(f"{bad} lines in {home.facts} cannot be read and are ignored")
     names = brain.notes._names()
-    problems += [f"{n.id}: the link to {target!r} fits several notes" for n in everything.values() for target, _ in n.links
+    problems += [f"{called(n)}: the link to {target!r} fits several notes" if n.id not in hidden else "a link in a private note fits several notes" for n in everything.values() for target, _ in n.links
                  if target not in everything and len(names.get(store.key(target), [])) > 1]
     brain.index()
     newest = max(store.backups(home), default=None)
@@ -190,6 +200,8 @@ def main(argv: list[str] | None = None) -> int:
         return int(job(home, args) or 0)
     if args.job in {"sync", "peer"}:
         from . import sync
+        home.state.mkdir(parents=True, exist_ok=True)
+        os.chdir(home.state)  # Windows would take an ssh.exe from the folder at hand
         return sync.peer(home) or 0 if args.job == "peer" else sync.sync(home, args.host, args.stop, args.quiet, args.conversations)
     if args.job == "serve":
         from .server import serve

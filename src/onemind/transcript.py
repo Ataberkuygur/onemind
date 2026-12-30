@@ -14,7 +14,7 @@ DAYS = 14  # how long a conversation is offered to go on with
 MOST = 500_000  # characters of a conversation that are indexed for one question: more takes minutes
 CUT = 12000  # characters kept of the output of a tool: its beginning and its end
 OURS = re.compile(r"onemind", re.I)  # what our own tools answered may be private and locked by now
-TYPED = re.compile(r"(^|[;&|(\n]|\s-l?c\s['\"]?)\s*(\S*/)?onemind\s+[a-z-]", re.I)  # and so may what the command `onemind search …` answered
+TYPED = re.compile(r"(^|[;&|(\n]|\s-l?c\s['\"]?)\s*(\S*/)?onemind\s+[a-z-]|\bonemind\b[^;&|\n]*\s(search|facts|brief|due|enrich|web|doctor)\b", re.I)  # and so may what the command `onemind search …` answered
 PROGRAM = re.compile(r"\s*(<[a-z]+([-_][a-z]+)+[\s>]|# AGENTS\.md|<INSTRUCTIONS>|\[Request interrupted|Caveat: )")  # written by the program, not by the user
 
 

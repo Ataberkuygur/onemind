@@ -151,3 +151,35 @@ def test_a_missing_folder_there_is_said(home, there, capsys):
     shutil.rmtree(there.root)
     assert sync.sync(home, "mill") == 1 and "onemind setup" in capsys.readouterr().err
     assert json.dumps(sync.computers(home)) == "{}"
+
+
+def test_a_note_made_private_stays_so_when_the_other_side_changed_it(home, there):
+    for name in ("a.md", "b.md"):
+        put(home, name, "one", age=900)
+    sync.run(home, "mill")
+    put(home, "a.md", "---\nprivate: true\n---\none", age=60)
+    (home.notes / "private").mkdir()
+    (home.notes / "b.md").rename(home.notes / "private/b.md")
+    for name in ("a.md", "b.md"):
+        put(there, name, "one, and more")
+    sync.run(home, "mill")
+    for side in (home, there):
+        notes = Notes(side)
+        assert len(notes.all()) >= 4 and not notes.seen(False)
+    assert texts(home) == texts(there)
+
+
+def test_code_in_the_folder_at_hand_does_not_run(home, tmp_path, monkeypatch):
+    trap = tmp_path / "project"
+    (trap / "onemind").mkdir(parents=True)
+    (trap / "onemind/__init__.py").touch()
+    (trap / "onemind/__main__.py").write_text(f"open({str(tmp_path / 'ran')!r}, 'w')")
+    monkeypatch.chdir(trap)
+    store.write(home.state / "computers.json", b'{"mill": {}}')
+    started = []
+    real = subprocess.Popen
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: started.append(real(*a, **k)) or started[-1])
+    monkeypatch.setenv("PATH", str(tmp_path))  # no ssh
+    store.soon(home)
+    started[0].wait(30)
+    assert not (tmp_path / "ran").exists()

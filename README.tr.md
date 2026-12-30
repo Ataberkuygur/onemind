@@ -37,7 +37,7 @@ Sıradan bir hafıza son yazılanı tutar. OneMind kanıtı tutar. Yapay zekân�
 - **Dosyalar senin, düz metin.** Notlar Markdown, bilgiler satır satır yazı. Klasörü Obsidian'da ya da istediğin düzenleyicide aç.
 - **İlk gün boş değil.** `onemind import`, Claude Code ve Codex'in senin işlerin hakkında kendi tuttuğu notları onayınla içeri alır. Bunlar senin sözün değil, yapay zekânın notu sayılır.
 - **Hafızada anahtar durmaz.** İçinde bilinen biçimde bir API anahtarı, erişim jetonu ya da özel anahtar olan metin kaydedilmez.
-- **Küçük.** Hesap yok, kendi bulutu yok, indirilecek model yok, arkada çalışan servis yok. Tek bağımlılık.
+- **Küçük.** Hesap yok, kendi bulutu yok, indirilecek model yok, arkada çalışan servis yok (yalnız sohbetlerin öbür bilgisayara da gitmesini istersen Mac iki dakikada bir yenilere bakar). Tek bağımlılık.
 
 ## Kurulum
 
@@ -118,6 +118,7 @@ Bu, iki hafızayı aynı yapar ve öbür bilgisayarı hatırlar. Bundan sonrası
 
 - O bilgisayara şifre sormadan (anahtarla) `ssh` gerekir. Mac'te *Uzaktan Oturum Açma*yı aç, Windows'ta *OpenSSH Sunucusu*nu kur. Dosyalar bir bilgisayardan öbürüne şifreli gider, başka hiçbir yere gitmez. Biri kapalıysa sonra yetişir.
 - Eşitlemeyi hep komutu çalıştırdığın bilgisayar başlatır. Öbüründe kaydedilen, burada bir yapay zekâya bir sonraki yazışında gelir.
+- Bağladığın bilgisayar güvendiğin bir bilgisayar olmalı: `ssh`, komutu çalıştırdığın bilgisayara öbüründe her şeyi yapma izni verir.
 - `--conversations` ile son üç günün arşivlenmemiş Claude Code sohbetleri de iki yöne gider; Mac'te iki dakikada bir. Masaüstü uygulaması yenileri açılışta ya da hesap değişince gösterir; terminalde `claude --resume` hemen bulur. Üzerinde çalıştığın dosyalar ve Codex sohbetleri gitmez. Bir sohbet iki bilgisayarda da ilerlediyse her biri kendininkini tutar. Sohbette geçen her şey gider, özel notlardan okunanlar da.
 - İki tarafın bilgileri birleşir. Bir not iki tarafta da değiştiyse iki hali de kalır. Birinde silinen not, öbüründe yedek klasöründeki `deleted` içine taşınır.
 - Özel notlar da gider ve orada da kilitli kalır. Ekler ve `onemind.toml` gitmez.
@@ -138,7 +139,7 @@ Sonuç satırların geliş sırasına bağlı değildir; bütün bilgisayarları
 - Not klasörünün içindeki disk bağlantıları (symlink) izlenmez.
 - **Kilit, OneMind'ın kendi araçlarını kapsar.** Dosyaların şifreli değildir. Bilgisayarında her dosyayı okuyabilen ya da her komutu çalıştırabilen bir yapay zekâ programı, senin yapabildiğini yapar; klasörü de açabilir. Senin için önemliyse disk şifrelemesi kullan ve o programın bu klasöre erişimini kapat.
 - Kimin söylediğini yapay zekâ işaretler. Claude Code ve Codex'te OneMind alıntıyı son 100 mesajında arar. Bu mesajlar ve son 200 konuşmanın her birindeki son mesajının başı (devam soruları için; konuşmanın adı, klasörü ve dosyasının yeriyle) bilgisayarında, hafıza klasörünün dışında tutulur. ✓ işareti o sözleri senin yazdığını gösterir, yapay zekânın doğru anladığını değil. Diğer programlarda bu kontrol yok, yanlış işaret gözden kaçabilir. Kaynak her zaman yazar.
-- OneMind eski bir konuşmaya bakmak için Claude Code ya da Codex'in zaten bu bilgisayarda tuttuğu dosyayı okur. Onu kopyalamaz, öbür bilgisayara göndermez ve bir programa yalnız kendi konuşmalarını gösterir. Program dosyayı silmişse geriye yalnız kaydedilmiş bilgiler ve notlar kalır. "Devam et" son 14 günün konuşmalarını önerir; Claude Code'da OneMind kurulmadan önceki ya da bu bilgisayarda başka hesapla açılmış olanları da.
+- OneMind eski bir konuşmaya bakmak için Claude Code ya da Codex'in zaten bu bilgisayarda tuttuğu dosyayı okur. Onu kopyalamaz, `onemind sync --conversations` ile sen istemedikçe öbür bilgisayara göndermez ve bir programa yalnız kendi konuşmalarını gösterir. Program dosyayı silmişse geriye yalnız kaydedilmiş bilgiler ve notlar kalır. "Devam et" son 14 günün konuşmalarını önerir; Claude Code'da OneMind kurulmadan önceki ya da bu bilgisayarda başka hesapla açılmış olanları da.
 - Klasör taşınır ya da diski çıkarılırsa OneMind bunu söyler ve hiçbir şey kaydetmez; boş bir hafıza açmaz.
 - Anahtarlar biçiminden tanınır (OpenAI, Anthropic, GitHub, GitLab, AWS, Google, Slack, Stripe, Hugging Face, npm, JWT, PEM). Düz yazıyla yazılmış bir parolanın biçimi yoktur, tanınmaz. `onemind import` bulduğu anahtarın yerine `[key removed]` yazar. Kendi elinle dosyaya yazdığın anahtar orada kalır.
 - Arama; kelimeleri, ekleri, yazım hatalarını ve duyulduğu gibi yazılanları Türkçe ve İngilizce bulur; notu kaydeden yapay zekânın eklediği kelimeleri de. Bunların hiçbiriyle ortak kelimesi olmayan soruyu hâlâ çoğu zaman kaçırır.

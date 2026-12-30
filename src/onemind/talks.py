@@ -10,6 +10,7 @@ import base64
 import json
 import mmap
 import os
+import platform
 import re
 import shutil
 import sys
@@ -70,11 +71,14 @@ class Desk:
     """The conversations of one computer."""
 
     def __init__(self, home: Home):
-        self.home, self.records, self.accounts = home, {}, []
+        self.home, self.accounts = home, []
         self.files = {p.stem: p for p in _projects().glob("*/*.jsonl") if re.fullmatch(ID, p.stem)}
         for folder in _app().glob("*/*"):
             if re.fullmatch(f"{ID}/{ID}", f"{folder.parent.name}/{folder.name}") and any(folder.glob("local_*.json")):
                 self.accounts.append(f"{folder.parent.name}/{folder.name}")
+        for old in (home.state / "sync").glob("*.part"):  # from a sync that broke off
+            if time.time() - old.stat().st_mtime > 86400:
+                old.unlink(missing_ok=True)
 
     def list(self) -> dict:
         """What was used lately and is not archived."""
@@ -96,12 +100,11 @@ class Desk:
                 if b'"entrypoint":"cli"' in head:
                     cwd = re.search(rb'"cwd":("(?:[^"\\]|\\.)*")', head)
                     found[id] = {"cwd": json.loads(cwd[1]) if cwd else ""}
-        self.records = found
         for id, talk in found.items():
             talk["last"], talk["size"] = _last(self.files[id])
             talk["mtime"] = self.files[id].stat().st_mtime
             talk["below"] = self._below(talk["cwd"])
-        return {"talks": found, "accounts": self.accounts, "machine": self.home.machine()}
+        return {"talks": found, "accounts": self.accounts, "machine": platform.node()}
 
     @staticmethod
     def _below(folder: str) -> str:
@@ -120,7 +123,7 @@ class Desk:
 
     def has(self, id: str, message: str) -> bool:
         with self.files[id].open("rb") as file, mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as data:
-            return data.find(message.encode()) >= 0
+            return data.find(b'"uuid":"%s"' % message.encode()) >= 0
 
     def check(self, id: str, size: int) -> str:
         with self.files[id].open("rb") as file:
@@ -137,13 +140,17 @@ class Desk:
     def _part(self, id: str) -> Path:
         if not re.fullmatch(ID, id):  # names come from another computer
             raise ValueError("this is not a conversation")
-        return self.home.state / "sync" / f"{id}.part"
+        return self.home.state / "sync" / f"{id}.{os.getpid()}.part"  # two computers may both start a sync
 
     def take(self, id: str, data: str, first: bool) -> bool:
         part = self._part(id)
         part.parent.mkdir(parents=True, exist_ok=True)
+        unpack = zlib.decompressobj()
+        plain = unpack.decompress(base64.b64decode(data), CHUNK)
+        if unpack.unconsumed_tail:
+            raise ValueError("a part is too big")
         with open(os.open(part, os.O_CREAT | os.O_WRONLY | (os.O_TRUNC if first else os.O_APPEND) | getattr(os, "O_BINARY", 0), 0o600), "wb") as file:
-            file.write(zlib.decompress(base64.b64decode(data)))
+            file.write(plain)
         return True
 
     def room(self, size: int) -> bool:
@@ -168,28 +175,44 @@ class Desk:
     def put(self, id: str, start: int, was: int, talk: dict, machine: str) -> bool:
         """The parts are all here. False: somebody wrote in it meanwhile."""
         part, path = self._part(id), self.files.get(id)
-        try:
-            if path is None:
-                path = _projects() / _place(str(self._folder(talk))) / f"{id}.jsonl"
-                path.parent.mkdir(parents=True, exist_ok=True)
-                if path.exists():
+        at, size = min(max(0.0, float(talk["mtime"])), time.time()), int(talk["size"])
+        with self.home.lock():
+            try:
+                if part.stat().st_size != size - start:
+                    raise ValueError("it did not arrive whole; the next sync tries again")
+                if not self._place_part(id, part, path, start, was, talk):
                     return False
-                shutil.move(part, path)
-            elif path.stat().st_size != was:
-                return False
-            elif start and start == was:
-                with part.open("rb") as new, path.open("ab") as file:
-                    shutil.copyfileobj(new, file)
-            else:  # only remarks of the program differ, no message
-                beside = path.with_suffix(".onemind")
-                shutil.move(part, beside)
-                os.replace(beside, path)
-        finally:
-            part.unlink(missing_ok=True)
-        self.files[id] = path
-        os.utime(path, (float(talk["mtime"]),) * 2)
+            finally:
+                part.unlink(missing_ok=True)
+        os.utime(self.files[id], (at, at))
         write(self.home.state / "moved" / f"{id}.json", json.dumps({"machine": str(machine)[:80], "folder": str(talk.get("cwd") or "")[:300]}).encode(), safe=False)
         return True
+
+    def _place_part(self, id: str, part: Path, path: Path | None, start: int, was: int, talk: dict) -> bool:
+        if path is None:
+            path = _projects() / _place(str(self._folder(talk))) / f"{id}.jsonl"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if path.exists():
+                return False
+            shutil.move(part, path)
+        elif path.stat().st_size != was:
+            return False
+        elif start and start == was:
+            with part.open("rb") as new, path.open("ab") as file:
+                shutil.copyfileobj(new, file)
+        else:  # only remarks of the program may differ; the other computer says so, and this one looks for itself
+            if self._messages(path) - self._messages(part):
+                raise ValueError("it has messages here that the other version lacks, so each computer keeps its own")
+            beside = path.with_suffix(".onemind")
+            shutil.move(part, beside)
+            os.replace(beside, path)
+        self.files[id] = path
+        return True
+
+    @staticmethod
+    def _messages(path: Path) -> set[bytes]:
+        with path.open("rb") as file:
+            return {found[1] for line in file if (found := re.search(rb'"uuid":"([0-9a-f-]{36})"', line)) and re.search(rb'"type":"(user|assistant)"', line)}
 
     def show(self, id: str, talk: dict, accounts: list) -> int:
         """In the list of the desktop app, for each account that both computers know. What was deleted or archived here stays so."""
@@ -260,7 +283,7 @@ def run(home: Home, ask) -> dict:
                     data = source("read", id, at, end)
                     target("take", id, data, first)
                     at, first = at + CHUNK, False
-                if not target("put", id, start, was, talk | {"mtime": full["mtime"]}, machine):
+                if not target("put", id, start, was, talk | {"mtime": full["mtime"], "size": end}, machine):
                     continue
                 done[count] += 1
             if shared:
@@ -276,7 +299,8 @@ def moved(home: Home, id: str) -> str:
     note = _load(home.state / "moved" / f"{id}.json") if re.fullmatch(ID, id) else {}
     if not note:
         return ""
-    return (f"This conversation came here from another computer of the user, {note['machine']}, where its folder was {note['folder']}. "
+    machine, folder = ('"' + " ".join(str(note.get(k)).replace('"', "").split()) + '"' for k in ("machine", "folder"))
+    return (f"This conversation came here from another computer of the user, {machine}, where its folder was {folder}. "
             "All that was said is here. Files that were named in it are on that computer and may be missing here: look before you use a path, "
             "and say so if you need one of them. Go on where it stopped; do not make the user explain anything again.")
 
@@ -297,5 +321,5 @@ def timer(home: Home, on: bool) -> None:
         path.unlink(missing_ok=True)
         return
     write(path, plistlib.dumps({"Label": "onemind.sync", "StartInterval": 120, "RunAtLoad": True, "ProcessType": "Background",
-                                "ProgramArguments": [sys.executable, "-m", "onemind", "--home", str(home.root), "sync", "--quiet"]}))
+                                "ProgramArguments": [sys.executable, "-P", "-m", "onemind", "--home", str(home.root), "sync", "--quiet"]}))
     subprocess.run(["launchctl", "bootstrap", domain, str(path)], capture_output=True, check=True)

@@ -37,7 +37,7 @@ A plain memory keeps the latest text. OneMind keeps the evidence. A guess of the
 - **Your files, plain.** Notes are Markdown, facts are lines of text. Open the folder in Obsidian or any editor.
 - **Not empty on the first day.** `onemind import` brings in what Claude Code and Codex already wrote down about your work, after your yes. It counts as an AI's note, not as your word.
 - **No keys in the memory.** Text with an API key, an access token or a private key in one of the well-known forms is not saved.
-- **Small.** No account, no cloud service of its own, no model to download, no background service. One dependency.
+- **Small.** No account, no cloud service of its own, no model to download, no background service (only if you let conversations go along to another computer, a Mac looks for new ones every two minutes). One dependency.
 
 ## Install
 
@@ -118,6 +118,7 @@ This makes both memories the same and remembers the other computer. Afterwards i
 
 - It needs `ssh` to that computer without a password (a key). On the Mac turn on *Remote Login*, on Windows install *OpenSSH Server*. The files go from one computer to the other, encrypted, and nowhere else. If one is off, it catches up later.
 - The computer where you ran the command starts every sync. What is saved on the other one arrives when you next write to an AI here.
+- A computer that you connect is one you trust: `ssh` lets the one where you ran the command do anything on the other.
 - With `--conversations`, those with Claude Code of the last three days that are not archived come along, in both directions; on a Mac every two minutes. The desktop app shows new ones when it starts or when you change the account; in a terminal, `claude --resume` has them at once. Files that you worked on stay where they are, and so do conversations with Codex. If one went on in both computers, each keeps its own. Whatever was said in them goes along, also from private notes.
 - Facts from both sides are joined. If a note changed on both, both versions stay. A note deleted on one is moved to `deleted` in the backups folder of the other.
 - Private notes go along and stay locked there. Attachments and `onemind.toml` do not go along.
@@ -138,7 +139,7 @@ The answer does not depend on the order in which the lines arrive, so all your c
 - Links on the disk (symlinks) inside the notes folder are not followed.
 - **The lock covers OneMind's own tools.** Your files are not encrypted. An AI program that may read any file or run any command on your computer can do what you can, including opening the folder. Use disk encryption, and deny that program access to the folder if this matters to you.
 - The AI labels who said a thing. Claude Code and Codex let OneMind check a quote against your last 100 messages. These, and the beginning of your last message in each of the last 200 conversations (for follow-up questions, with its name, folder and the place of its file), are kept on your computer, outside the memory folder. A ✓ means that you typed those words, not that the AI understood them. Other programs do not offer this, so there a wrong label can go unnoticed. The source is always shown.
-- To look into an earlier conversation, OneMind reads the file that Claude Code or Codex keeps on this computer anyway. It does not copy it, sends it to no other computer, and shows a program only its own conversations. When the program has deleted the file, only the saved facts and notes are left. "Continue" offers the conversations of the last 14 days; in Claude Code also those from before OneMind was installed or from another account on this computer.
+- To look into an earlier conversation, OneMind reads the file that Claude Code or Codex keeps on this computer anyway. It does not copy it, sends it to no other computer unless you asked for that with `onemind sync --conversations`, and shows a program only its own conversations. When the program has deleted the file, only the saved facts and notes are left. "Continue" offers the conversations of the last 14 days; in Claude Code also those from before OneMind was installed or from another account on this computer.
 - If the folder is moved or its drive is missing, OneMind says so and saves nothing, instead of starting an empty memory.
 - Keys are recognised by their shape (OpenAI, Anthropic, GitHub, GitLab, AWS, Google, Slack, Stripe, Hugging Face, npm, JWT, PEM). A password in plain words has no shape and is not recognised; `onemind import` replaces a key it finds with `[key removed]`. A key in a file that you write yourself stays there.
 - Search matches words, word endings, typos and spelling by ear, in Turkish and English, and the words that an AI added when it saved the note. A question that shares no word with any of these is still often missed.

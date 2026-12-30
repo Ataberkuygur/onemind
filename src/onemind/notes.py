@@ -133,6 +133,8 @@ def parse(id: str, path: Path, raw: bytes) -> Note:
     if head:
         import yaml
         try:
+            if head[1].count("*") > 20 and sum(isinstance(e, yaml.AliasEvent) for e in yaml.parse(head[1], yaml.SafeLoader)) > 20:
+                raise ValueError  # a few lines that point at each other can unfold into gigabytes
             meta = yaml.load(head[1], getattr(yaml, "CSafeLoader", yaml.SafeLoader)) or {}
         except (yaml.YAMLError, ValueError):
             meta = None

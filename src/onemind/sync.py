@@ -20,7 +20,9 @@ import unicodedata
 from pathlib import Path
 
 from . import __version__, talks
+from .notes import parse, with_meta
 from .store import (
+    PRIVATE_NAMES,
     Conflict,
     Home,
     _acquire,
@@ -131,6 +133,16 @@ def _within(small: bytes, big: bytes) -> bool:
     return all(x in rest for x in _lines(small) if x.strip() and not x.startswith("updated:"))
 
 
+def _secret(name: str, data: bytes) -> bool:
+    return parse("", Path(name), data).marked
+
+
+def _shut(name: str, entry: list) -> list:
+    """The note, marked as private."""
+    data = base64.b64decode(entry[0])
+    return entry if _secret(name, data) else [base64.b64encode(with_meta(parse(name, Path(name), data), private=True).encode()).decode(), entry[1]]
+
+
 def _call(host: str):
     """`onemind peer` on the other computer, and its first words."""
     for place in PLACES:
@@ -226,6 +238,11 @@ def run(home: Home, host: str) -> dict:
             fetch, send, gone_here, gone_there = fetch + gone_here, send + gone_there, [], []
         put_here = ask(get=fetch + both)["files"]
         put_there, final, twice = side.read(send), {n: h for n, h in ours.items() if theirs.get(n) == h}, []
+        for name in [*fetch, *send]:  # changed there, and here moved to a private folder meanwhile, or the other way round
+            had = ours if name not in ours else theirs
+            if name in base and name not in had and any(n.rpartition("/")[2] == name.rpartition("/")[2] and n not in base
+                                                        and any(key(p) in PRIVATE_NAMES for p in n.split("/")) for n in had):
+                put_here[name] = put_there[name] = _shut(name, put_here.get(name) or put_there.get(name))
         for name in both:
             mine, other = side.read([name])[name], put_here.pop(name)
             a, b = base64.b64decode(mine[0]), base64.b64decode(other[0])
@@ -236,9 +253,11 @@ def run(home: Home, host: str) -> dict:
             elif _within(b, a):
                 put_there[name] = mine
             else:
+                if _secret(name, a) or _secret(name, b):  # made private on one side: neither version may stay open
+                    mine, other = _shut(name, mine), _shut(name, other)
                 newer, older = sorted((mine, other), key=lambda v: (v[1], v[0]), reverse=True)
                 copy = f"{name[:-3]} (other version {digest(base64.b64decode(older[0]))[:6]}).md"
-                (put_there if newer is mine else put_here)[name] = newer
+                put_there[name] = put_here[name] = newer
                 put_here[copy] = put_there[copy] = older
                 twice.append(copy)
         failed = side.apply(put_here, gone_there) | ask(put=put_there, delete=gone_here)["failed"]
