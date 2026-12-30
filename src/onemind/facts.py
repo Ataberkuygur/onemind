@@ -10,7 +10,7 @@ import json
 import os
 
 from . import heard
-from .store import Home, fact_files, is_link, key
+from .store import Home, fact_files, is_link, key, no_keys
 
 # How much a claim weighs. A guess of the model never replaces something the user said.
 TRUST = {"user": 3, "decision": 3, "observation": 2, "inference": 1, "proposal": 1, "legacy": 1}
@@ -193,6 +193,7 @@ def record(home: Home, subject: str, name: str, value: str, kind: str, source: s
            task: str | None = None, due: str | None = None, private: bool = False, typed: bool = False, withdrawn: bool = False,
            asked: list[str] | None = None) -> dict:
     """typed: the user entered this directly, without an AI in between. withdrawn: the user says that this does not hold (any more)."""
+    no_keys(subject, name, value, source, *(asked if isinstance(asked, list) else []))
     now = not effective_at
     effective_at = effective_at or dt.date.today().isoformat()
     asked = check(subject, name, value, kind, source, effective_at, task, due, asked)

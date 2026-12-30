@@ -10,7 +10,7 @@ import sys
 
 from . import facts, heard, moments, transcript
 from .brain import Brain
-from .store import Home, digest, soon, write
+from .store import Home, digest, masked, soon, write
 
 HOOKED = ("claude-code", "codex")
 NEWS = ("Changed in OneMind by another conversation, program or computer while this one was open. What you knew before is out of date: go by the new "
@@ -20,7 +20,7 @@ SESSIONS = 200  # conversations remembered, for follow-up questions and to avoid
 
 def answer(brain: Brain, event: dict, program: str = "claude-code") -> str:
     opening, id = event.get("hook_event_name") == "SessionStart", str(event.get("session_id") or "")
-    prompt = "" if opening else str(event.get("prompt") or "").strip()
+    prompt = "" if opening else masked(str(event.get("prompt") or "")).strip()
     brain.home.used(f"{program}.hook")
     soon(brain.home, 60)  # what another computer saved is here before the next message
     if not opening:
@@ -37,6 +37,7 @@ def answer(brain: Brain, event: dict, program: str = "claude-code") -> str:
         except (OSError, ValueError):
             return {}
     folder, before = event.get("cwd") or "", read().get(id, {})
+    brain.at(folder)
     marks, added = facts.since(brain.home, before.get("marks", {}))
     news = brain.news(added if "marks" in before else set(), before.get("last", ""), set(before.get("about", [])), folder)
     if opening:  # also after the conversation was shortened, when what was sent before is gone

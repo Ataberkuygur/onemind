@@ -1,16 +1,18 @@
-"""Conversations exported from ChatGPT or Claude, one note each. They are history: found only when history is asked for."""
+"""What other programs know. Conversations exported from ChatGPT or Claude become history: found only when history is asked for.
+What Claude Code and Codex wrote down for themselves becomes notes that every program finds."""
 from __future__ import annotations
 
 import datetime as dt
 import json
+import os
 import re
 import zipfile
 from pathlib import Path
 
 import yaml
 
-from .notes import Notes
-from .store import Home, digest, inside, markdown, write
+from .notes import Notes, parse
+from .store import Home, digest, inside, markdown, masked, write
 
 
 def _time(value) -> dt.datetime:
@@ -79,10 +81,68 @@ def run(home: Home, path: Path) -> str:
             grown += turns[-1][1].encode(errors="replace") not in there.get(id, b"")
             continue
         meta = {"title": title, "created": f"{when:%Y-%m-%d}", "status": "historical", "source": f"{service} export", "conversation": id}
-        body = "\n\n".join(f"## {who}\n\n{text}" for who, text in turns)
+        body = masked("\n\n".join(f"## {who}\n\n{text}" for who, text in turns))
         write(file, f"---\n{yaml.safe_dump(meta, allow_unicode=True, sort_keys=False)}---\n{body}\n".encode(errors="replace"), new=True)
         there[id] = body.encode(errors="replace")
         new += 1
     return (f"{new} conversations saved in {home.notes / 'imported'}, {known} were there already, {failed} could not be read.\n"
             + (f"{grown} of those that were there have changed since; their notes were left as they are. Delete such a note to get it anew.\n" if grown else "") +
             "The AI sees them when it searches with history. Move private ones into a folder called private.")
+
+
+def _own() -> tuple[list[tuple[str, str, str, str, str]], int]:
+    """(program, name, title, text, day) of what Claude Code and Codex keep about the user on this computer, and how many files lie only in a cloud."""
+    found, away = [], 0
+    claude, codex = (Path(os.environ.get(name) or Path.home() / usual) for name, usual in (("CLAUDE_CONFIG_DIR", ".claude"), ("CODEX_HOME", ".codex")))
+    for path in [*sorted(claude.glob("projects/*/memory/*.md")), codex / "memories/MEMORY.md"]:
+        try:
+            stat = path.stat()
+            if getattr(stat, "st_flags", 0) & 0x40000000:  # macOS: reading it would wait for the download
+                away += 1
+                continue
+            raw, day = path.read_bytes(), dt.date.fromtimestamp(stat.st_mtime).isoformat()
+        except OSError:
+            continue
+        if path.parent.parent == codex:
+            for part in re.split(r"(?m)^(?=# )", raw.decode("utf-8", "replace").replace("\r\n", "\n")):
+                title, _, text = part.partition("\n")
+                if title.startswith("# ") and text.strip():
+                    found.append(("Codex", title[2:].strip(), title[2:].removeprefix("Task Group:").strip(), text.strip(), day))
+        elif path.name != "MEMORY.md":  # that is only their list
+            note = parse("", path, raw)
+            if note.body.strip() and not note.broken:
+                title = str(note.meta.get("name") or path.stem).replace("-", " ").replace("_", " ")
+                about = str(note.meta.get("description") or "").strip()
+                found.append(("Claude Code", f"{path.parent.parent.name}/{path.stem}", title, f"{about}\n\n{note.body.strip()}".strip(), day))
+    return found, away
+
+
+def programs(home: Home, agree=input) -> str:
+    """A memory that is not empty on its first day."""
+    home.create()
+    notes = Notes(home).all().values()
+    if len(notes) < len(list(markdown(home.notes, strict=True))):
+        raise ValueError("Some notes cannot be read, so it is unknown what is there already; nothing was imported")
+
+    def plain(text: str) -> str:
+        return " ".join(text.split())
+    there = "\n".join(plain(note.raw.decode("utf-8", "replace")) for note in notes)
+    found, away = _own()
+    new = []
+    for program, name, title, text, day in found:
+        id, text = digest(f"{program} {name}".encode())[:16], masked(text)
+        if f"memory: {id}" not in there and plain(text.split("\n\n", 1)[-1])[:2000] not in there:  # also one that was copied here by hand
+            new.append((program, id, title, text, day))
+    left = f" {away} files lie only in a cloud and were left out." if away else ""
+    if not new:
+        return f"Nothing new: {len(found)} memories of Claude Code and Codex are here already.{left}"
+    count = ", ".join(f"{n} of {program}" for program in ("Claude Code", "Codex") if (n := sum(row[0] == program for row in new)))
+    if agree(f"Bring in what your programs wrote down for themselves ({count})? Every AI that you connected can read it then. Private things are not recognised. "
+             "[y/N] ").strip().lower()[:1] not in ("y", "e"):  # yes, evet
+        return "Nothing was changed."
+    for program, id, title, text, day in new:
+        stem = " ".join(re.sub(r"[^\w\s-]", " ", title).split())[:60].strip()
+        meta = {"title": title, "created": day, "updated": day, "memory": id}
+        write(inside(home.notes, home.notes / "imported" / program / f"{stem} {id[:8]}.md"),
+              f"---\n{yaml.safe_dump(meta, allow_unicode=True, sort_keys=False)}---\n# {title}\n\n{text}\n\n*{day} · inference · {program}'s own memory*\n".encode(errors="replace"), new=True)
+    return f"{len(new)} notes saved in {home.notes / 'imported'}. They count as what an AI wrote, not as your word. Delete the folder to undo it.{left}"

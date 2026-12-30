@@ -34,6 +34,8 @@ A plain memory keeps the latest text. OneMind keeps the evidence. A guess of the
 - **Goes along to your phone.** Copy a project as text into ChatGPT, Gemini or any other app that cannot connect. Nothing private is in it.
 - **Private notes stay locked.** OneMind's tools give the AI no way to open them. You do that, in a terminal, for a few minutes.
 - **Your files, plain.** Notes are Markdown, facts are lines of text. Open the folder in Obsidian or any editor.
+- **Not empty on the first day.** `onemind import` brings in what Claude Code and Codex already wrote down about your work, after your yes. It counts as an AI's note, not as your word.
+- **No keys in the memory.** Text with an API key, an access token or a private key in one of the well-known forms is not saved.
 - **Small.** No account, no cloud service of its own, no model to download, no background service. One dependency.
 
 ## Install
@@ -66,6 +68,7 @@ To update, run `onemind update`. Your AI programs may stay open; each uses the n
 | `onemind search kombi` | search notes and facts |
 | `onemind facts poppy --history` | every value, who said it and when |
 | `onemind due` | open tasks due today or earlier |
+| `onemind import` | bring in what Claude Code and Codex remember by themselves on this computer; asks first |
 | `onemind import export.zip` | bring in conversations exported from ChatGPT or Claude; `onemind search --history` finds them |
 | `onemind enrich` | let Claude or Codex add search words to the notes you already have. It asks first; private notes stay out |
 | `onemind unlock 15` / `onemind lock` | open private notes to the AI for 15 minutes / close them |
@@ -97,6 +100,8 @@ In Claude Code and Codex, OneMind watches for these moments and tells the AI wha
 | something changes elsewhere while a conversation is open | with your next message this conversation learns the new value, once |
 | you say thanks and something is long overdue | one question, once a day at most: is this still open? |
 | you explain the same work for the third time | it offers to keep it as a recipe. After that the name is enough |
+| you say "keep this folder for Poppy only" | in that folder, and in every folder inside it, nothing of other clients or projects comes up, not even in a search, unless you ask for them. It holds on your other computers too, where a folder of that name is |
+| you ask "what can I do with OneMind?" | it answers with sentences to try, made from your own work |
 
 Nothing becomes lasting in these moments without your yes, except the note on where work stands. To see a third explanation, OneMind keeps short fingerprints of the words of your last 300 longer messages on this computer, outside the memory folder.
 
@@ -133,6 +138,7 @@ The answer does not depend on the order in which the lines arrive, so all your c
 - The AI labels who said a thing. Claude Code and Codex let OneMind check a quote against your last 100 messages. These, and the beginning of your last message in each of the last 200 conversations (for follow-up questions, with its name, folder and the place of its file), are kept on your computer, outside the memory folder. A ✓ means that you typed those words, not that the AI understood them. Other programs do not offer this, so there a wrong label can go unnoticed. The source is always shown.
 - To look into an earlier conversation, OneMind reads the file that Claude Code or Codex keeps on this computer anyway. It does not copy it, sends it to no other computer, and shows a program only its own conversations. When the program has deleted the file, only the saved facts and notes are left. "Continue" offers the conversations of the last 14 days; in Claude Code also those from before OneMind was installed or from another account on this computer.
 - If the folder is moved or its drive is missing, OneMind says so and saves nothing, instead of starting an empty memory.
+- Keys are recognised by their shape (OpenAI, Anthropic, GitHub, GitLab, AWS, Google, Slack, Stripe, Hugging Face, npm, JWT, PEM). A password in plain words has no shape and is not recognised; `onemind import` replaces a key it finds with `[key removed]`. A key in a file that you write yourself stays there.
 - Search matches words, word endings, typos and spelling by ear, in Turkish and English, and the words that an AI added when it saved the note. A question that shares no word with any of these is still often missed.
 
 ## Measured

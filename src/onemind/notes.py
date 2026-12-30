@@ -21,6 +21,7 @@ from .store import (
     inside,
     key,
     markdown,
+    no_keys,
     own,
     write,
 )
@@ -309,6 +310,7 @@ class Notes:
 
     def add(self, title: str, body: str, kind: str = "inference", source: str | None = None, private: bool = False,
             tags: list[str] | None = None, folder: str = "", asked: list[str] | None = None) -> Note:
+        no_keys(title, body, source, folder, *(asked or []), *(tags or []))
         evidence, title = self._evidence(kind, source), " ".join(title.split())
         private = private or parse("", self.home.notes, body.strip().encode(errors="replace")).marked  # pasted with its own marks
         stem = " ".join(re.sub(r'[<>:"/\\|?*\x00-\x1f#^\[\]]+', " ", title).split()).strip(" .")[:100].strip()
@@ -343,6 +345,7 @@ class Notes:
             raise ValueError("Replacing needs expected_revision; read the note first")
         if not body.strip():
             raise ValueError("body is empty; nothing was changed")
+        no_keys(body, source, *(asked or []))
         evidence = self._evidence(kind, source)
         with self.home.lock():
             note = self.find(name)

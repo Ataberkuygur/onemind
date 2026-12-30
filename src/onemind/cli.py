@@ -38,6 +38,7 @@ def setup(home, args) -> int:
         return 1
     if failed < len(chosen):
         print("Then tell one program something you decided, and ask another one about it. `onemind doctor` shows who really came here.")
+        print("`onemind import` brings in what Claude Code and Codex already remember about you, so that you do not begin with an empty memory.")
     return failed
 
 
@@ -152,7 +153,8 @@ def main(argv: list[str] | None = None) -> int:
     add("brief", "one project as text to paste into an AI that is not connected, such as a phone app", (("subject",), dict(nargs="+")))
     add("due", "show open tasks due today or earlier")
     add("web", "see your facts, tasks and notes in the browser")
-    add("import", "bring in conversations exported from ChatGPT or Claude", (("file",), dict(type=Path)))
+    add("import", "bring in what Claude Code and Codex remember by themselves, or conversations exported from ChatGPT or Claude",
+        (("file",), dict(type=Path, nargs="?", help="the exported file; without it, the memories of the programs on this computer")))
     add("enrich", "let Claude or Codex add search words to older notes, so that they are found in other words too",
         (("program",), dict(nargs="?", default="", choices=["", "claude", "codex"])))
     add("unlock", "let the AI read private notes for a while", (("minutes",), dict(nargs="?", type=float, default=15)))
@@ -205,8 +207,8 @@ def main(argv: list[str] | None = None) -> int:
         home.lock_private()
         print("Private notes are locked.")
     elif args.job == "import":
-        from .importer import run
-        print(run(home, args.file))
+        from .importer import programs, run
+        print(run(home, args.file) if args.file else programs(home))
         soon(home)
     elif args.job == "enrich":
         from .enrich import run

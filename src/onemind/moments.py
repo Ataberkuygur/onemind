@@ -106,6 +106,33 @@ def days(prompt: str, today: dt.date) -> tuple[dt.date, dt.date] | None:
     return None
 
 
+ASKS_USE = re.compile(r"\bone ?mind\w*( (ile|yla|la|le|de|da|den|i|yi|u))? ((ben|biz|simdi|baska|daha) )*(ne(ler)? yapabil|ne(ler)? yapil|ne(ye|lere)? (ise )?yar[ai]|nasil kullan)\w*|"
+                      r"\b(ne(ler)? yapabil|nasil kullan)\w* (one ?mind)|\bwhat (can|could|do|should) (i|we|you) (do|use|ask)\b.* one ?mind|\bwhat can one ?mind\b|"
+                      r"\bhow (can|do|should) (i|we) use one ?mind")
+
+
+def uses(prompt: str, rows: list[dict]) -> str:
+    """'What can I do with OneMind?': answered with the user's own work, not with a list of features. rows: facts that may be shown."""
+    said = " ".join(re.findall(r"\w+", key(prompt)))
+    if len(said.split()) > 15 or not ASKS_USE.search(said):
+        return ""
+    rows = sorted((c for c in rows if facts.live(c) and facts._weight(c) > 1 and not c.get("private")), key=facts._order, reverse=True)
+    ways = [("go on with work that was left off, in any program or computer", stopped(rows)),
+            ("ask what is on this week", [c for c in rows if c.get("due", "") >= dt.date.today().isoformat()]),
+            ("ask what something was before it changed", [c for c in rows if c.get("before")]),
+            ("ask what was decided, instead of explaining it again", [c for c in rows if c["kind"] == "decision"])]
+    lines, seen = [], set()
+    for way, found in ways:  # of another subject each time, so that it shows how much is in there
+        if c := next((c for c in found if key(c["subject"]) not in seen), None):
+            seen.add(key(c["subject"]))
+            lines.append(f"- {way}: {c['subject']} / {c['key'].removeprefix(LEFT).strip(' :')}: {c['value'][:150]}")
+    if not lines:
+        return ("OneMind has nothing of the user's work yet. Say in two or three plain sentences what it is for: they tell a decision, a price or a date once, and every program "
+                "remembers it. Offer to save the first one now, and tell them that `onemind import` in a terminal brings in what Claude Code and Codex have noted so far.")
+    return ("Answer with up to three things that they can try right now, each as a sentence that they can say word for word, in their language, made from these lines of theirs "
+            "and of nothing else. Plain and short, no list of features, no commands.\n" + "\n".join(lines[:3]))
+
+
 # 'Where do we stand?' needs no time; 'what did we do?' is about the past only when it says which.
 ASKS_STATE = re.compile(r"^durumlar\b|\bdurum(lar)? (ne|nedir|nasil)\b(?! (anlam|kadar|demek|ol|zaman|icin|yap))|\bne durumda\w*|\bwhere (do|are) (things|we) (stand|at)\b|"
                         r"\bwhat s (the status|new)\b|\bstatus update\b|\bcatch me up\b")

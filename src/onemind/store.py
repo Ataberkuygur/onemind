@@ -37,6 +37,21 @@ def _key(text: str) -> str:
     return " ".join(text.split())
 
 
+# Keys by the shape that their makers gave them. A password in plain words has no shape and is not recognised.
+KEYS = re.compile(r"""\bsk-(?=[\w-]*\d)[\w-]{20,}|\bgh[pousr]_\w{30,}|\bgithub_pat_\w{40,}|\bglpat-[\w-]{20,}|\b(?:AKIA|ASIA)[0-9A-Z]{16}\b|\bAIza[\w-]{35}|\bxox[abeprs]-[\w-]{10,}"""
+                  r"""|\b[rs]k_live_\w{16,}|\bhf_[A-Za-z0-9]{30,}|\bnpm_[A-Za-z0-9]{36}|\beyJ[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]{10,}"""
+                  r"""|-----BEGIN [A-Z ]*PRIVATE KEY-----(?:(?s:.*?)-----END [A-Z ]*PRIVATE KEY-----)?""")
+
+
+def masked(text: str) -> str:
+    return KEYS.sub("[key removed]", text)
+
+
+def no_keys(*texts) -> None:
+    if any(KEYS.search(str(text)) for text in texts if text):
+        raise ValueError("Not saved: there is a secret key in this text, and every AI that reads the memory would see it. Save where the key is kept, not the key itself")
+
+
 def digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
@@ -339,12 +354,13 @@ def restore(path: Path, target: Path) -> int:
 
 def own(home: Home, name: str, version) -> Path:
     """A file of the state folder that only this version uses. After an update, programs that are still open go on with theirs;
-    sharing one, each would throw away what the other has made. What nobody has open any more goes."""
+    sharing one, each would throw away what the other has made. What nobody has written to for a month goes."""
     path = home.state / name.replace(".", f"-{version}.", 1)
     if not path.exists():
         for old in home.state.glob(name.replace(".", "*.", 1)):
-            with contextlib.suppress(OSError):  # Windows keeps one that is open
-                old.unlink()
+            with contextlib.suppress(OSError):
+                if time.time() - old.stat().st_mtime > 30 * 86400:  # Windows keeps a file that is open, macOS and Linux do not
+                    old.unlink()
     return path
 
 

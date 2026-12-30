@@ -7,6 +7,7 @@ import pytest
 
 from onemind import facts, importer, web
 from onemind.brain import Brain
+from onemind.hooks import answer
 
 
 @pytest.fixture
@@ -86,3 +87,35 @@ def test_a_page_older_than_the_memory_changes_nothing_else(site, home, notes):
     (home.notes / "Other.md").write_text("---\naliases: [inbox/x]\n---\nz")
     assert site("/api/archive", {"name": "inbox/x"})[0] == 400 and not notes.retired()
     assert b"1 MB" in site("/api/capture", {"text": "x" * 1_000_001})[1]
+
+
+def test_the_memories_of_the_programs_come_in_once(home, notes, monkeypatch, tmp_path):
+    key = "ghp_" + "a1B2" * 9
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path / "codex"))
+    folder = tmp_path / "claude/projects/-Users-selin-poppy/memory"
+    folder.mkdir(parents=True)
+    (folder / "MEMORY.md").write_text("- [Shipping](poppy-shipping.md)", "utf-8")
+    (folder / "poppy-shipping.md").write_text(f"---\nname: poppy-shipping\ndescription: How parcels go out\nmetadata:\n  type: project\n---\n\nParcels leave on Tuesdays. {key}\n", "utf-8")
+    (folder / "by-hand.md").write_text("---\nname: by-hand\ndescription: d\n---\n\nThe kiln is cleaned in March.\n", "utf-8")
+    (tmp_path / "codex/memories").mkdir(parents=True)
+    (tmp_path / "codex/memories/MEMORY.md").write_text("# Task Group: Boiler\n\nserviced by Selin\n\n# Task Group: Lamp\n\n## Task 1\n\nbrass\n", "utf-8")
+    notes.add("Kiln", "The kiln is cleaned in March.", source="x")  # copied here before
+    assert importer.programs(home, lambda question: "n") == "Nothing was changed." and len(notes.all()) == 1
+    assert importer.programs(home, lambda question: "y").startswith("3 notes saved")
+    text = Brain(home).search("when do parcels leave")[0]["text"]
+    assert "Tuesdays" in text and key not in text and "[key removed]" in text
+    assert importer.programs(home, lambda question: pytest.fail("asked again")).startswith("Nothing new")
+
+
+@pytest.mark.parametrize("key", ["ghp_" + "a1B2" * 9, "sk-proj-" + "a1B2" * 8, "AKIA" + "A1B2" * 4, "-----BEGIN PRIVATE KEY-----\nabc"])
+def test_a_secret_key_is_never_saved(home, notes, key):
+    with pytest.raises(ValueError, match="secret key"):
+        facts.record(home, "Poppy", "deploy", f"use {key}", "observation", "x")
+    with pytest.raises(ValueError, match="secret key"):
+        notes.add("Deploy", f"use {key}", source="x")
+    notes.add("Deploy", "the key is in the password manager, sk-learn-is-not-a-key-at-all-here", source="x")
+    with pytest.raises(ValueError, match="secret key"):
+        notes.update("Deploy", key)
+    answer(Brain(home), {"hook_event_name": "UserPromptSubmit", "session_id": "a", "prompt": f"deploy Poppy with {key} please"})
+    assert not any(key.encode() in path.read_bytes() for path in home.state.rglob("*") if path.is_file())

@@ -57,3 +57,13 @@ def test_general_questions_and_commands_need_no_note():
                 *((f"n{i}", f"Not {i}", f"başka konu {i}", {}) for i in range(20))])
     assert index.context("son yaptığını geri al") == [] and index.context("gökyüzü neden mavi") == []
     assert ids(index.context("sunucu için neden Hetzner seçmiştik"))[:1] == ["server"]
+
+
+def test_one_digit_tells_notes_apart_but_a_choice_or_an_amount_brings_none():
+    index = Index(":memory:")
+    index.sync([*((f"lab{i}", f"Lab {i}", f"Titrasyon yaptık, sonuç {i * 13} ml.", {}) for i in range(1, 8)), *((f"week{i}", f"Hafta {i}", f"Türev, sayfa {i * 13}.", {}) for i in range(1, 8)),
+                *((f"n{i}", f"Not {i}", f"başka konu {i}", {}) for i in range(20))])
+    assert ids(index.context("lab 4 sonucu neydi"))[:1] == ["lab4"] and ids(index.context("lab 6'nın sonucu kaçtı"))[:1] == ["lab6"]
+    assert ids(index.context("5. haftada hangi sayfa vardı"))[:1] == ["week5"]
+    for prompt in ("tamam 2", "2. seçenek", "madde 4'ü uygula", "4 hafta sürdü"):
+        assert index.context(prompt) == []

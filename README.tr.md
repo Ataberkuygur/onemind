@@ -34,6 +34,8 @@ Sıradan bir hafıza son yazılanı tutar. OneMind kanıtı tutar. Yapay zekân�
 - **Telefonuna da gelir.** Bir projeyi yazı olarak kopyala; ChatGPT, Gemini ya da bağlanamayan başka bir uygulamaya yapıştır. İçinde özel bilgi olmaz.
 - **Özel notlar kilitli.** OneMind'ın araçlarında yapay zekânın onları açabileceği bir yol yok. Kilidi sen, terminalden, birkaç dakikalığına açarsın.
 - **Dosyalar senin, düz metin.** Notlar Markdown, bilgiler satır satır yazı. Klasörü Obsidian'da ya da istediğin düzenleyicide aç.
+- **İlk gün boş değil.** `onemind import`, Claude Code ve Codex'in senin işlerin hakkında kendi tuttuğu notları onayınla içeri alır. Bunlar senin sözün değil, yapay zekânın notu sayılır.
+- **Hafızada anahtar durmaz.** İçinde bilinen biçimde bir API anahtarı, erişim jetonu ya da özel anahtar olan metin kaydedilmez.
 - **Küçük.** Hesap yok, kendi bulutu yok, indirilecek model yok, arkada çalışan servis yok. Tek bağımlılık.
 
 ## Kurulum
@@ -67,6 +69,7 @@ Güncellemek için `onemind update` yaz. Yapay zekâ programların açık kalabi
 | `onemind facts papatya --history` | bütün değerler, kim ne zaman söyledi |
 | `onemind due` | günü gelen ve geçen işler |
 | `onemind enrich` | elindeki notlara arama kelimelerini Claude ya da Codex yazsın. Önce sorar; özel notlara dokunmaz |
+| `onemind import` | Claude Code ve Codex'in bu bilgisayarda kendi tuttuğu notları al; önce sorar |
 | `onemind import export.zip` | ChatGPT ya da Claude'dan indirdiğin sohbetleri al; `onemind search --history` onları bulur |
 | `onemind unlock 15` / `onemind lock` | özel notları 15 dakika aç / kapat |
 | `onemind sync ayse@192.168.1.20` | iki bilgisayarda tek hafıza, aşağıda anlatılıyor |
@@ -97,6 +100,8 @@ Claude Code ve Codex'te OneMind şu anları kollar ve yapay zekâya ne yapacağ�
 | bir konuşma açıkken başka yerde bir şey değişince | o konuşma, bir sonraki mesajında yeni değeri bir kez öğrenir |
 | teşekkür ettiğinde, eskimiş bir iş varsa | günde en çok bir soru: bu hâlâ açık mı? |
 | aynı işi üçüncü kez anlatınca | tarif olarak saklamayı önerir. Sonra adını söylemen yeter |
+| "bu klasör yalnız Papatya için" deyince | o klasörde ve içindeki klasörlerde başka müşterinin ya da projenin bilgisi gelmez, sen onu sormadıkça aramada da çıkmaz. Aynı adlı klasörün olduğu öbür bilgisayarlarında da geçerlidir |
+| "OneMind ile ne yapabilirim?" diye sorunca | kendi işlerinden örneklerle, hemen deneyebileceğin cümleler söyler |
 
 Bu anlarda, işin nerede kaldığı dışında hiçbir şey sen evet demeden kalıcı olmaz. Üçüncü anlatışı görebilmek için OneMind son 300 uzun mesajındaki kelimelerin kısa parmak izlerini bu bilgisayarda, hafıza klasörünün dışında tutar.
 
@@ -133,6 +138,7 @@ Sonuç satırların geliş sırasına bağlı değildir; bütün bilgisayarları
 - Kimin söylediğini yapay zekâ işaretler. Claude Code ve Codex'te OneMind alıntıyı son 100 mesajında arar. Bu mesajlar ve son 200 konuşmanın her birindeki son mesajının başı (devam soruları için; konuşmanın adı, klasörü ve dosyasının yeriyle) bilgisayarında, hafıza klasörünün dışında tutulur. ✓ işareti o sözleri senin yazdığını gösterir, yapay zekânın doğru anladığını değil. Diğer programlarda bu kontrol yok, yanlış işaret gözden kaçabilir. Kaynak her zaman yazar.
 - OneMind eski bir konuşmaya bakmak için Claude Code ya da Codex'in zaten bu bilgisayarda tuttuğu dosyayı okur. Onu kopyalamaz, öbür bilgisayara göndermez ve bir programa yalnız kendi konuşmalarını gösterir. Program dosyayı silmişse geriye yalnız kaydedilmiş bilgiler ve notlar kalır. "Devam et" son 14 günün konuşmalarını önerir; Claude Code'da OneMind kurulmadan önceki ya da bu bilgisayarda başka hesapla açılmış olanları da.
 - Klasör taşınır ya da diski çıkarılırsa OneMind bunu söyler ve hiçbir şey kaydetmez; boş bir hafıza açmaz.
+- Anahtarlar biçiminden tanınır (OpenAI, Anthropic, GitHub, GitLab, AWS, Google, Slack, Stripe, Hugging Face, npm, JWT, PEM). Düz yazıyla yazılmış bir parolanın biçimi yoktur, tanınmaz. `onemind import` bulduğu anahtarın yerine `[key removed]` yazar. Kendi elinle dosyaya yazdığın anahtar orada kalır.
 - Arama; kelimeleri, ekleri, yazım hatalarını ve duyulduğu gibi yazılanları Türkçe ve İngilizce bulur; notu kaydeden yapay zekânın eklediği kelimeleri de. Bunların hiçbiriyle ortak kelimesi olmayan soruyu hâlâ çoğu zaman kaçırır.
 
 ## Ölçüm

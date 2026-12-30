@@ -67,10 +67,26 @@ def test_two_versions_that_are_open_do_not_undo_each_others_work(home):
     old.write_bytes(b"x")
     assert own(home, "index.sqlite3", 4) == old and old.exists()
     new = own(home, "index.sqlite3", 5)
-    assert new != old and not old.exists()  # nobody has it open
+    assert new != old and old.exists()  # a program may still have it open
+    older(old, 40 * 86400)
+    assert own(home, "index.sqlite3", 5) == new and not old.exists()
     new.write_bytes(b"y")
     old.write_bytes(b"x")  # an old program is still there after all
     assert own(home, "index.sqlite3", 5) == new and old.exists()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows does not delete a file that is open")
+def test_an_open_program_goes_on_when_its_index_was_deleted(home, notes):
+    """An update did this: every conversation that was open could not search any more, until its program was closed."""
+    brain = Brain(home)
+    notes.add("Boiler", "The boiler is serviced in March", source="x")
+    assert brain.search("boiler")
+    for again in range(2):
+        next(home.state.glob("index-*.sqlite3")).unlink()
+        if again:
+            Brain(home).index()  # another program has made a new one meanwhile
+        notes.add(f"Lamp {again}", f"The lamp comes from Selin {again}", source="x")
+        assert len(brain.search("lamp")) == again + 1 and brain.search("boiler")
 
 
 def test_facts_of_another_process_are_seen_at_once(home):

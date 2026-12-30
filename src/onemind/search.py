@@ -64,6 +64,10 @@ will shall may might must just also only very really some any all each more most
 """.split())
 STOP_PLAIN = {w.translate(PLAIN) for w in STOP}
 
+# 'lab 4', '4. hafta', 'week 4': one digit that tells two notes apart. In '4 hafta sürdü' it only counts.
+NUMBERED = re.compile(r"([^\W\d_]{2,}) (?:no )?(\d)(?![\w.,:/-]*\d)|(?<![\d.,:/-])(\d)\. ?([^\W\d_]{2,})")
+CHOICE = re.compile(r"(tamam|ok|evet|hayir|yes|secenek|option|madde|adim|step|item|point|sik|numara|ilk|son|saat|first|last|at)")  # it answers the AI, or counts
+
 # Finite verbs of a dictated question ('yazacagim', 'konusmustuk') say little about its subject.
 ACTION = re.compile(r"(?:yor|[ea]c[ea][gk]|m[iu]s[dt]?|[dt][iu]|[ea]l[iu]|[ea]y[iu])(?:[iu]?m|[iu]?z|k|n|[dt][iu][mkn]?|l[ea]r|s[iu]n|s[ea]n[ae]?|[dt][iu]r)$")
 # Endings of Turkish (and a few English) words without marks. A form belongs to a stem when what is left is a chain of these.
@@ -344,9 +348,10 @@ class Index:
         out = []
         for text, share in ((query, 1.0), (previous or "", self.PREVIOUS)):
             tokens = words(text)
-            marked = any(c in MARKS for w in tokens for c in w)
+            marked, numbers = any(c in MARKS for w in tokens for c in w), {
+                b or c for a, b, c, d in NUMBERED.findall(lower(text)) if not CHOICE.match((a or d).translate(PLAIN)) and (a or d) not in STOP}
             for w in tokens:
-                if len(w) < 2 or w in (STOP if marked else STOP_PLAIN):
+                if len(w) < 2 and w not in numbers or w in (STOP if marked else STOP_PLAIN):
                     continue
                 plain, forms = w.translate(PLAIN), dict(self.forms(w, marked))
                 for o in alike(plain):
