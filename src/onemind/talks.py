@@ -18,8 +18,8 @@ import time
 import zlib
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
-from .store import Home, write
-from .transcript import _projects
+from .store import Home, keep, write
+from .transcript import _projects, _short, turns
 
 DAYS = 3
 CHUNK = 4_000_000
@@ -180,12 +180,15 @@ class Desk:
             try:
                 if part.stat().st_size != size - start:
                     raise ValueError("it did not arrive whole; the next sync tries again")
+                last = _last(path)[0] if path else ""
                 if not self._place_part(id, part, path, start, was, talk):
                     return False
             finally:
                 part.unlink(missing_ok=True)
-        os.utime(self.files[id], (at, at))
-        write(self.home.state / "moved" / f"{id}.json", json.dumps({"machine": str(machine)[:80], "folder": str(talk.get("cwd") or "")[:300]}).encode(), safe=False)
+            os.utime(self.files[id], (at, at))
+            # last: all that a window which stayed open here knows; it does not look into the file again
+            keep(self.home, f"moved/{id}.json", lambda old: ({"machine": str(machine)[:80], "folder": str(talk.get("cwd") or "")[:300],
+                                                              "last": (old or {}).get("last") or last}, None))
         return True
 
     def _place_part(self, id: str, part: Path, path: Path | None, start: int, was: int, talk: dict) -> bool:
@@ -294,15 +297,37 @@ def run(home: Home, ask) -> dict:
     return done
 
 
-def moved(home: Home, id: str) -> str:
-    """For the AI, when a conversation opens that came from another computer."""
+def moved(home: Home, id: str, path: str = "") -> str:
+    """For the AI, when a conversation opens that came from another computer. path: its file, when it was open here all the time."""
     note = _load(home.state / "moved" / f"{id}.json") if re.fullmatch(ID, id) else {}
-    if not note:
+    if not note or path and not note.get("last"):
+        return ""
+    missed = _missed(path, note["last"]) if path else []
+    if note.get("last"):
+        keep(home, f"moved/{id}.json", lambda old: ((old or {}) | {"last": ""}, None))
+    if path and not missed:
         return ""
     machine, folder = ('"' + " ".join(str(note.get(k)).replace('"', "").split()) + '"' for k in ("machine", "folder"))
+    if path:
+        return (f"While this window stayed open, the user went on with this conversation on another computer, {machine}, where its folder is {folder}. You have not seen "
+                "that part, and this window does not show it: say so in one line. It is later than all that you know, and what the user says in it is their word here "
+                f"too. Files that were changed there may be older or missing here. This is the end of it; for more call OneMind's recall with conversation=\"{id}\" and a query.\n"
+                + "\n".join(f"[{t['at']}] {'User' if t['who'] == 'user' else 'You'}: {_short(t['text'], 300 if t['who'] == 'user' else 900)}" for t in missed))
     return (f"This conversation came here from another computer of the user, {machine}, where its folder was {folder}. "
             "All that was said is here. Files that were named in it are on that computer and may be missing here: look before you use a path, "
             "and say so if you need one of them. Go on where it stopped; do not make the user explain anything again.")
+
+
+def _missed(path: str, last: str) -> list[dict]:
+    """The user's last messages and the AI's last words after the message with this id."""
+    try:
+        with open(path, "rb") as file, mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as data:
+            start = data.find(b"\n", data.find(b'"uuid":"%s"' % last.encode())) + 1
+        said = turns(Path(path), start)
+    except (OSError, ValueError):
+        return []
+    user, ai = ([t for t in said if t["who"] == who] for who in ("user", "ai"))
+    return sorted(user[-8:] + ai[-2:], key=lambda t: t["n"])
 
 
 def _plist() -> Path:

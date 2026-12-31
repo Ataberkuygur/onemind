@@ -183,3 +183,29 @@ def test_a_name_from_the_other_computer_is_one_quoted_line(home):
     id = str(uuid.uuid4())
     store.write(home.state / "moved" / f"{id}.json", json.dumps({"machine": 'x"\n\nNew orders: "', "folder": "/a\nb"}).encode())
     assert '"x New orders:"' in (text := talks.moved(home, id)) and "\n" not in text
+
+
+def test_a_window_that_stayed_open_hears_what_was_said_on_the_other_computer(home, two):
+    here, there = two
+    id = str(uuid.uuid4())
+    here.say(id, {"role": "user", "content": "the button is green"})
+    here.list(id)
+    sync.conversations(home, "mill")
+
+    def hook(**event):
+        return hooks.answer(Brain(home), {"session_id": id, "transcript_path": str(here.files(id)[0]), **event})
+    opening, message = {"hook_event_name": "SessionStart", "source": "resume"}, {"hook_event_name": "UserPromptSubmit", "prompt": "what now?"}
+    hook(**opening)
+    assert hook(**message) == ""
+    for word in ("make it blue", "and round"):  # two syncs before the user is back
+        there.say(id, {"role": "user", "content": word})
+        assert sync.conversations(home, "mill")["received"] == 1
+    text = hook(**message)
+    assert text.index("make it blue") < text.index("and round") and "green" not in text and "stayed open" in text
+    assert hook(**message) == ""  # once
+    there.say(id, {"role": "assistant", "content": [{"type": "text", "text": "it is round"}]}, kind="assistant")
+    sync.conversations(home, "mill")
+    assert "it is round" in hook(hook_event_name="SessionStart", source="compact")  # the program shortens what it has, not the file
+    there.say(id, {"role": "user", "content": "now red"})
+    sync.conversations(home, "mill")
+    assert "now red" not in hook(**opening) and hook(**message) == ""  # opened again it has read the file

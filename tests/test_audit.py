@@ -20,7 +20,7 @@ def test_a_backup_brings_only_notes_and_facts(tmp_path):
 
 
 def test_a_few_lines_do_not_unfold_into_gigabytes(tmp_path):
-    lines = ["a: &a [x, x, x, x, x, x, x, x, x]"] + [f"{b}: &{b} [{', '.join(['*' + a] * 9)}]" for a, b in zip("abcdefg", "bcdefgh")]
+    lines = ["a: &a [x, x, x, x, x, x, x, x, x]"] + [f"{b}: &{b} [{', '.join(['*' + a] * 9)}]" for a, b in zip("abcdefg", "bcdefgh", strict=True)]
     start = time.time()
     note = parse("n", tmp_path / "n.md", ("---\n" + "\n".join(lines) + "\ntitle: *h\n---\nhi").encode())
     assert note.broken and note.marked and len(note.title) < 10 and time.time() - start < 1

@@ -56,10 +56,11 @@ def answer(brain: Brain, event: dict, program: str = "claude-code") -> str:
     elif opening and set(transcript.known(brain.home, folder, "", program)) - {id}:
         text += ("\n\nEarlier conversations in this folder are kept on this computer, with all that was said, done and shown in them. Before you say that you do not know, "
                  "did not do or did not see something of this work, call OneMind's recall.")
-    if opening and (came := talks.moved(brain.home, id)):
-        text += f"\n\n{came}"
-    about = brain.dealt(f"{prompt}\n{text}")
     where = str(event.get("transcript_path") or mine.get("path", ""))
+    read_anew = opening and event.get("source") != "compact"  # otherwise the program goes on with what it has in memory
+    if (read_anew or where) and (came := talks.moved(brain.home, id, "" if read_anew else where)):
+        text = f"{text}\n\n{came}".strip()
+    about = brain.dealt(f"{prompt}\n{text}")
     with brain.home.lock():
         sessions = {k: v for k, v in read().items() if k != id}
         sessions[id] = {"first": mine.get("first") or ("" if moments.bare(prompt) else prompt[:200]), "last": prompt[:500] or mine.get("last", ""), "count": mine.get("count", 0) + (not opening), "sent": [*mine.get("sent", []), *sorted(sent)][-100:],

@@ -28,14 +28,15 @@ def _short(text: str, cut: int = CUT) -> str:
     return text if len(text) <= cut else f"{text[:cut // 2]}\n[…]\n{text[-cut // 2:]}"
 
 
-def turns(path: Path) -> list[dict]:
-    """Who said or did what, in order. who: user, ai, action, result, error."""
+def turns(path: Path, start: int = 0) -> list[dict]:
+    """Who said or did what, in order. who: user, ai, action, result, error. start: the byte where a line begins."""
     found, ours = [], set()
 
     def add(who, text, at):
         if text.strip() and not (found and found[-1]["text"] == text):
             found.append({"n": len(found) + 1, "who": who, "text": text.strip(), "at": str(at or "")[:16].replace("T", " ")})
     with open(path, "rb", 1 << 20) as file:  # a long conversation has hundreds of MB, most of it in lines that say nothing here
+        file.seek(start)
         for line in file:
             if not line.startswith(b'{"') or b'"type"' not in line:
                 continue
