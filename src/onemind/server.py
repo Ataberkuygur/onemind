@@ -111,7 +111,7 @@ def build(brain: Brain | None = None) -> Server:
                     due: str = "", private: bool = False, asked: list[str] | None = None) -> dict:
         """Record something that can change. The same subject and key again replaces the old value and keeps it as history,
         unless the new source is weaker. source: for user and decision the user's exact words in
-        double quotes, which are checked against what they typed; otherwise a file or a URL.
+        double quotes, which are checked against what they typed or answered; otherwise a file or a URL.
         effective_at: the day it became true (default today). task: open, waiting, done or cancelled. due: a date.
         Always fill asked with up to 12 short search phrases missing from the text (synonyms, category, purpose, translations)."""
         if GENERAL.fullmatch(store.key(subject)) and kind not in ("inference", "proposal") and not (lasting(source) or heard.agreed(brain.home, source)):

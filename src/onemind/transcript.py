@@ -1,6 +1,7 @@
 """The original conversation, as Claude Code and Codex keep it on this computer anyway: read when a detail is needed, never copied."""
 from __future__ import annotations
 
+import datetime as dt
 import json
 import os
 import re
@@ -12,6 +13,8 @@ from .store import Home, keep, key
 
 DAYS = 14  # how long a conversation is offered to go on with
 MOST = 500_000  # characters of a conversation that are indexed for one question: more takes minutes
+RECENT = 10_000_000  # bytes at the end of a conversation where an answer of the last hour is looked for
+ASK = "AskUserQuestion"  # the tool of Claude Code that shows a question with choices
 CUT = 12000  # characters kept of the output of a tool: its beginning and its end
 OURS = re.compile(r"onemind", re.I)  # what our own tools answered may be private and locked by now
 TYPED = re.compile(r"(^|[;&|(\n]|\s-l?c\s['\"]?)\s*(\S*/)?onemind\s+[a-z-]|\bonemind\b[^;&|\n]*\s(search|facts|brief|due|enrich|web|doctor)\b", re.I)  # and so may what the command `onemind search …` answered
@@ -28,9 +31,42 @@ def _short(text: str, cut: int = CUT) -> str:
     return text if len(text) <= cut else f"{text[:cut // 2]}\n[…]\n{text[-cut // 2:]}"
 
 
+def _answers(event: dict) -> list[tuple[str, str]]:
+    """The questions that Claude Code showed in a window, each with what the user chose or typed there."""
+    result = event.get("toolUseResult")
+    given = result.get("answers") if isinstance(result, dict) else None
+    return [(question, answer) for question, some in (given.items() if isinstance(given, dict) else ()) for answer in (some if isinstance(some, list) else [some])
+            if isinstance(answer, str) and answer.strip() and not re.fullmatch(r"\[.*\]", answer.strip(), re.S)]  # '[No preference]' is written by the program
+
+
+def answered(home: Home, seconds: float) -> list[tuple[float, str, str]]:
+    """When, question, answer: in the conversations of this program that were in use a moment ago. No hook tells of these."""
+    found = []
+    for row in _seen(home, home.listens).values():
+        try:
+            if time.time() - (stat := os.stat(row["path"])).st_mtime > seconds:
+                continue
+            with open(row["path"], "rb") as file:
+                file.seek(max(0, stat.st_size - RECENT))
+                lines, asked = [line for line in file if b"AskUserQuestion" in line or b'"answers"' in line], set()
+        except OSError:
+            continue
+        for line in lines:
+            try:
+                event = json.loads(line)
+                blocks = [b for b in event["message"]["content"] if isinstance(b, dict)]
+                asked |= {b.get("id") for b in blocks if b.get("name") == ASK}
+                if any(b.get("type") == "tool_result" and b.get("tool_use_id") in asked for b in blocks):
+                    when = dt.datetime.fromisoformat(event["timestamp"].replace("Z", "+00:00")).timestamp()
+                    found += [(when, *pair) for pair in _answers(event)]
+            except (ValueError, KeyError, TypeError, AttributeError):
+                continue  # half a line, or one that only mentions it
+    return found
+
+
 def turns(path: Path, start: int = 0) -> list[dict]:
     """Who said or did what, in order. who: user, ai, action, result, error. start: the byte where a line begins."""
-    found, ours = [], set()
+    found, ours, asked = [], set(), set()
 
     def add(who, text, at):
         if text.strip() and not (found and found[-1]["text"] == text):
@@ -83,8 +119,12 @@ def turns(path: Path, start: int = 0) -> list[dict]:
                         mine = OURS.search(str(block.get("name")))
                         if mine or TYPED.search(str((block.get("input") or {}).get("command", ""))):
                             ours.add(block.get("id"))
+                        if block.get("name") == ASK:
+                            asked.add(block.get("id"))
                         if not mine:
                             add("action", f"{block.get('name')} {_short(json.dumps(block.get('input'), ensure_ascii=False))}", at)
+                    elif block.get("type") == "tool_result" and block.get("tool_use_id") in asked and (pairs := _answers(e)):
+                        add("user", "\n".join(f"(asked: {question}) {answer}" for question, answer in pairs), at)
                     elif block.get("type") == "tool_result" and block.get("tool_use_id") not in ours:
                         add("error" if block.get("is_error") else "result", _short(_text(block.get("content"))), at)
                     elif isinstance(block.get("text"), str) and not (role == "user" and PROGRAM.match(block["text"])):

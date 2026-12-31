@@ -135,3 +135,65 @@ def test_only_a_source_makes_an_old_task_news(home):
     ("“a b” 2026-01-02", ["a b"]), ('"never closed', ["never closed"]), ("the user's own", []), ("", []), ('she said it" once', [])])
 def test_the_outermost_quotes_are_found(source, found):
     assert heard.quotes(source) == found
+
+
+QUESTION = {"question": "What does Poppy cost?", "multiSelect": False, "options": [{"label": "120 euros a month"}, {"label": "150 euros a month"}]}
+
+
+def window(home, tmp_path, answer, tool="AskUserQuestion", folder="/w"):
+    """Claude Code asks with choices; the hook hears nothing of what the user picks."""
+    import datetime as dt
+    import json
+
+    from onemind.brain import Brain
+    from onemind.hooks import answer as hook
+    home.listens, path = "claude-code", tmp_path / "abcdefgh-1.jsonl"
+    hook(Brain(home), {"hook_event_name": "UserPromptSubmit", "session_id": "abcdefgh-1", "cwd": folder, "transcript_path": str(path), "prompt": "Ask me what you need to know"})
+    at = dt.datetime.now(dt.timezone.utc).isoformat().replace("+00:00", "Z")
+    rows = [{"type": "assistant", "timestamp": at, "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "q", "name": tool, "input": {"questions": [QUESTION]}}]}},
+            {"type": "user", "timestamp": at, "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "q", "content": "The user answered: …"}]},
+             "toolUseResult": {"questions": [QUESTION], "answers": {QUESTION["question"]: answer}}}]
+    path.write_text("\n".join(json.dumps(r) for r in rows) + '\n{"type":"user","AskUserQuestion', encoding="utf-8")
+    return path
+
+
+@pytest.mark.parametrize("answer, source, value, told", [
+    ("120 euros a month", '"120 euros a month"', "120 euros", True),
+    ("120 euros a month", '"What does Poppy cost?" -> "120 euros a month"', "120 euros", True),
+    ("120 euros a month", '"120 euros a month"', "150 euros", None),
+    ("120 euros a month", '"150 euros a month"', "150 euros", False),  # offered, not chosen
+    ("120 euros a month", '"What does Poppy cost?"', "150 euros", False),  # the AI's own words
+    ("90, but only for the first year", '"only for the first year"', "90 euros", True),  # typed instead of a choice
+    (["blue door", "red roof"], '"red roof"', "red", True),
+    ("[User dismissed the question]", '"User dismissed the question"', "", False)])
+def test_an_answer_to_a_question_is_the_word_of_the_user(home, tmp_path, answer, source, value, told):
+    window(home, tmp_path, answer)
+    assert heard.said(home, source, value) is told
+
+
+def test_an_answer_replaces_what_the_user_said_before(home, tmp_path):
+    heard.listen(home, "Poppy costs 100 euros", "claude-code")
+    home.listens = "claude-code"
+    put(home, '"Poppy costs 100 euros"', value="100 euros")
+    window(home, tmp_path, "120 euros a month")
+    result, claim = put(home, '"120 euros a month"', "decision", "120 euros")
+    assert claim["heard"] is True and result["status"] == "current" and result["replaced"] == ["100 euros"]
+
+
+def test_only_the_tool_that_asks_the_user_is_believed(home, tmp_path):
+    window(home, tmp_path, "120 euros a month", tool="mcp__shop__form")
+    assert heard.said(home, '"120 euros a month"') is False
+
+
+def test_the_yes_to_a_lasting_wish_may_come_from_a_window(home, tmp_path):
+    source = '"Ask me what you need to know" and "Yes, everywhere"'
+    window(home, tmp_path, "No, only here")
+    assert not heard.agreed(home, source)
+    window(home, tmp_path, "Yes, everywhere")
+    assert heard.agreed(home, source)
+
+
+def test_recall_knows_who_answered(home, tmp_path):
+    from onemind.transcript import turns
+    found = turns(window(home, tmp_path, "120 euros a month"))
+    assert [t["who"] for t in found] == ["action", "user"] and found[1]["text"] == "(asked: What does Poppy cost?) 120 euros a month"

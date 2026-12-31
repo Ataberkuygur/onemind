@@ -1,4 +1,5 @@
 """Did the user really say it? The hook of Claude Code and Codex sees what the person typed; a quote can be looked up there.
+What they answer in a window with questions stands only in the conversation that Claude Code keeps.
 
 Other programs have no such hook, so only the servers that these two start make this check.
 """
@@ -84,6 +85,13 @@ def times(home: Home) -> list[float]:
     return [when for when, _, _ in _read(home)]
 
 
+def _answered(home: Home) -> list[tuple[float, str, str]]:
+    """What the user answered in a window with questions: when, the question, the answer."""
+    from . import transcript
+
+    return [(when, _plain(question), _plain(answer)) for when, question, answer in transcript.answered(home, RECENT)] if home.listens else []
+
+
 def said(home: Home, source: str, value: str = "") -> bool | None:
     """True: the quoted words are in a message of the user. False: they are not. None: it cannot be told."""
     rows = _read(home) if home.listens else []
@@ -91,7 +99,10 @@ def said(home: Home, source: str, value: str = "") -> bool | None:
     last = max((when for when, _, program in rows if program == home.listens), default=0)  # its hook may be switched off
     if time.time() - last > RECENT or not said:
         return None
-    where = [text for _, text, _ in rows if any(_holds(text, q) for q in said)]
+    answers = _answered(home)
+    # "Which day?" -> "On Friday": the question was not typed by the user, and need not be
+    said = [q for q in said if not any(_holds(q, question) and any(_holds(answer, other) for other in said if other != q) for _, question, answer in answers)]
+    where = [text for text in [*(text for _, text, _ in rows), *(answer for *_, answer in answers)] if any(_holds(text, q) for q in said)]
     if not all(any(_holds(text, q) for text in where) for q in said):
         return False
     if all(len(q.split()) < 2 for q in said):
@@ -106,7 +117,8 @@ def said(home: Home, source: str, value: str = "") -> bool | None:
 def agreed(home: Home, source: str) -> bool:
     """The source quotes a wish and, from a later message of the user, the answer to 'shall this hold from now on?'."""
     said = [plain for quote in quotes(source) if (plain := _plain(quote))]
-    rows = [text for _, text, program in _read(home) if program == home.listens] if home.listens else []
+    rows = [(when, text) for when, text, program in _read(home) if program == home.listens] if home.listens else []
+    rows = [text for _, text in sorted(rows + [(when, answer) for when, _, answer in _answered(home)])] if rows else []
     if len(said) < 2 or not rows:
         return len(said) > 1  # nobody listens in this program: the AI's word for it
     first = next((n for n, text in enumerate(rows) if _holds(text, said[0])), len(rows))
